@@ -26,9 +26,9 @@ Every sign-up becomes a row in a **Google Sheet that you own**, through a small 
 
 | When | Who gets it | What's in it |
 |------|-------------|--------------|
-| Someone signs up | **The buyer** | Their order (including how many with a diffuser) and total, pickup info, your contact details, and the Toys for Tots match. Venmo payers get a thank-you; pay-at-pickup buyers get a **Pay with Venmo** button and QR code in case they'd like to pay early |
+| Someone signs up | **The buyer** | Their order (including how many with a diffuser) and total, pickup info, your contact details, and the Feeding Champlain Valley match. Venmo payers get a thank-you; pay-at-pickup buyers get a **Pay with Venmo** button and QR code in case they'd like to pay early |
 | Someone signs up | **You** | Their name, email, phone, quantity, diffusers, how they're paying, and message |
-| You tick **Paid?** on their row | **The buyer** | "Payment received, thank you!", plus how much that means for Toys for Tots |
+| You tick **Paid?** on their row | **The buyer** | "Payment received, thank you!", plus how much that means for Feeding Champlain Valley |
 
 The page itself stores nothing.
 
