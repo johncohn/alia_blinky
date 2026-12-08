@@ -11,6 +11,7 @@ Other files:
 | `sparkly-alia-flyer.pdf` | The same flyer as a ready-to-print PDF (US Letter) |
 | `sparkly-alia-flyer.gif` | Animated version of the flyer (the video plays in the photo), for Slack or email |
 | `sparkly-alia-flyer-soldout.gif`, `sparkly-alia-card-soldout.gif` | The same posters with a big **SOLD OUT! We're ordering more** banner and "Scan to join the wait list" (made by laying a transparent PNG over the normal GIFs with ffmpeg) |
+| `sparkly-alia-flyer-nearly.gif`, `sparkly-alia-card-nearly.gif` | **NEARLY SOLD OUT! Only a few left. Order yours now! Once they're gone, sign up for the wait list** versions (QR still says "Scan to order") |
 | `qr-signup.png` | QR code to the sign-up page, with a full white margin so phones scan it easily (used on the flyer) |
 | `flyer-photo.jpg` | Still from the video, used on the flyer |
 | `fonts/fredoka-latin.woff2` | The Fredoka font, hosted here (see Notes) |
