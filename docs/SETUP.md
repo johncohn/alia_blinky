@@ -10,6 +10,7 @@ Other files:
 | `flyer.html` | One-page printable flyer (https://johncohn.github.io/alia_blinky/flyer.html). Open it and press ⌘P. |
 | `sparkly-alia-flyer.pdf` | The same flyer as a ready-to-print PDF (US Letter) |
 | `sparkly-alia-flyer.gif` | Animated version of the flyer (the video plays in the photo), for Slack or email |
+| `sparkly-alia-flyer-soldout.gif`, `sparkly-alia-card-soldout.gif` | The same posters with a big **SOLD OUT! We're ordering more** banner and "Scan to join the wait list" (made by laying a transparent PNG over the normal GIFs with ffmpeg) |
 | `qr-signup.png` | QR code to the sign-up page, with a full white margin so phones scan it easily (used on the flyer) |
 | `flyer-photo.jpg` | Still from the video, used on the flyer |
 | `fonts/fredoka-latin.woff2` | The Fredoka font, hosted here (see Notes) |
@@ -94,6 +95,7 @@ Delete the test row afterwards.
 
 ## Notes
 
+- **Sold out and the wait list:** `CAP` in the script (65) is how many are for sale. When the page loads it asks the script how many are left (`?status=1`, which adds up the **Quantity** column). With 1 to 4 left it says "Only N left!" and hides the bigger quantities. At 0 the page switches to **Sold out! We're ordering more**: a SOLD OUT banner on the video, no prices or Venmo, and one **Put me on the wait list** button. Wait-list sign-ups go on their own **Waitlist** tab (with a **Contacted** checkbox), never into the order count, and get a "Sold out, but you're on the wait list" email. Test rows count toward the 65, so delete them. When more arrive, raise `CAP`, save, and redeploy (New version). Preview the sold-out page with `?soldout=1` (or `?left=2`) on the page address.
 - **Repeat orders:** before sending an order, the page checks whether that email or phone number (last 10 digits) has already ordered, either from this device or in the sheet (the script's `doGet` answers with just the number ordered). If so, it asks "Did you mean to order again?" first. If the check can't reach the sheet, the order goes through as normal.
 
 - **Privacy:** buyers' details go only to your Google Sheet.

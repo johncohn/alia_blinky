@@ -13,6 +13,8 @@
  *   - Emails you (the sheet owner) about each sign-up
  *   - Tells the page if an email/phone has already ordered, so it can ask
  *     "did you mean to order again?"
+ *   - Sells up to CAP Alias. After that the page says "Sold out, we're
+ *     ordering more" and sign-ups go on the "Waitlist" tab instead
  *   - When you tick "Paid?" on a row, emails that buyer a payment
  *     confirmation (once - the time it was sent goes in "Paid email sent")
  */
@@ -29,10 +31,16 @@ const NOTIFY_OWNER = true;                   // Email you about every sign-up
 // This script's own web app address (Deploy -> Manage deployments -> Web app URL), for emailed links
 const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyxQpMxWPl3k1uMgrpfdXuI3RQ2JaVBlzeGvemjemgUBTGbVx1P4tDox5qe29wr2Hd1Sg/exec';
 
+// How many Alias are for sale. When the Quantity column adds up to this, the page switches
+// to "Sold out, join the wait list". Got more? Raise it, save, and redeploy (New version).
+const CAP = 65;
+
 // ===== SHEET LAYOUT =====
 const SHEET_NAME = 'Signups';
 // New columns go at the end so sheets made by older versions keep working.
 const HEADERS = ['Timestamp', 'Name', 'Email', 'Phone', 'Quantity', 'Total ($)', 'Message', 'Paid?', 'Paid email sent', 'Diffusers', 'Pays by', 'Venmo $', 'Diffuser asked'];
+const WAIT_SHEET = 'Waitlist';
+const WAIT_HEADERS = ['Timestamp', 'Name', 'Email', 'Phone', 'How many', 'Message', 'Contacted'];
 const COL = { time: 1, name: 2, email: 3, phone: 4, qty: 5, total: 6, paid: 8, paidSent: 9, diff: 10, pays: 11, venmo: 12, asked: 13 };
 
 // ---------------------------------------------------------------------------
@@ -41,6 +49,7 @@ const COL = { time: 1, name: 2, email: 3, phone: 4, qty: 5, total: 6, paid: 8, p
 function doPost(e) {
   const p = (e && e.parameter) || {};
   if (p.website) return reply_();  // Honeypot field filled in -> a bot, ignore
+  if (p.waitlist === '1') return addToWaitlist_(p);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -80,6 +89,10 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.act === 'diff') return diffuserPage_(p.id, p.t);
+  if (p.status === '1') {  // How many are left? (the page asks when it loads)
+    const sold = totalSold_();
+    return json_({ ok: true, cap: CAP, sold, left: Math.max(0, CAP - sold) });
+  }
   if (p.check !== '1') return reply_();
   const email = String(p.email || '').trim().toLowerCase();
   const phone = digits_(p.phone);
@@ -93,8 +106,59 @@ function doGet(e) {
       if (sameEmail || samePhone) ordered += Number(v[COL.qty - 1]) || 0;
     });
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, ordered }))
-    .setMimeType(ContentService.MimeType.JSON);
+  return json_({ ok: true, ordered });
+}
+
+// Adds up the Quantity column
+function totalSold_() {
+  const sheet = getSheet_();
+  const n = sheet.getLastRow() - 1;
+  if (n < 1) return 0;
+  return sheet.getRange(2, COL.qty, n, 1).getValues().reduce((t, v) => t + (Number(v[0]) || 0), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Wait list (once sold out). Goes on its own tab so it never counts as an order.
+// ---------------------------------------------------------------------------
+function addToWaitlist_(p) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let row;
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(WAIT_SHEET) || ss.insertSheet(WAIT_SHEET);
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(WAIT_HEADERS);
+      sheet.setFrozenRows(1);
+      sheet.getRange(1, 1, 1, WAIT_HEADERS.length).setFontWeight('bold');
+    }
+    const qty = Math.max(1, Math.min(5, parseInt(p.quantity, 10) || 1));
+    row = [new Date(), clean_(p.name), clean_(p.email), clean_(p.phone), qty, clean_(p.message), false];
+    sheet.appendRow(row);
+    sheet.getRange(sheet.getLastRow(), WAIT_HEADERS.length).insertCheckboxes();
+  } finally {
+    lock.releaseLock();
+  }
+  const [, name, email, phone, qty, message] = row;
+  try {
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      const first = esc_(String(name).split(' ')[0] || 'there');
+      send_(email, "Sold out, but you're on the wait list! ✨", `
+        <p>Hi ${first},</p>
+        <p>The first batch of sparkly Alias sold out, but more are on the way! You're on the wait list for
+           <b>${qty} sparkly Alia${qty > 1 ? 's' : ''}</b>.</p>
+        <p>We'll email you as soon as they arrive. Nothing to pay until then.</p>
+        <p>🍎 Every dollar goes to the Feeding Champlain Valley food bank, and it's matched. Thank you!</p>
+        ${contactBlock_()}`);
+    }
+  } catch (err) {
+    console.error('Wait list email failed: ' + err);
+  }
+  if (NOTIFY_OWNER) {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), `Sparkly Alia WAIT LIST: ${qty} for ${name}`,
+      `Name: ${name}\nEmail: ${email}\nPhone: ${phone}\nWould like: ${qty}\n\nMessage:\n${message || '(none)'}`);
+  }
+  return reply_();
 }
 
 // ---------------------------------------------------------------------------
@@ -407,6 +471,9 @@ function esc_(s) {
 }
 
 function reply_() {
-  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-    .setMimeType(ContentService.MimeType.JSON);
+  return json_({ ok: true });
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }

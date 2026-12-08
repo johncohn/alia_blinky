@@ -185,6 +185,13 @@
   .dup { margin: 0 0 12px; padding: 14px; border-radius: 14px; background: rgba(255, 196, 90, 0.14); border: 1.5px solid #f6c35a; }
   .dup p { margin: 0 0 10px; }
   .dup .btn { margin-top: 8px; }
+  .sold-ribbon { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-7deg); width: 86%;
+    background: linear-gradient(180deg, #ef2b45, #c8102e); color: #fff; border: 4px solid #fff; border-radius: 12px;
+    box-shadow: 0 8px 26px rgba(0,0,0,.5); text-align: center; font-family: var(--display); font-weight: 700; padding: 8px 6px 10px; }
+  .sold-ribbon b { display: block; font-size: clamp(2rem, 9vw, 3.4rem); line-height: 1; letter-spacing: 1px; }
+  .sold-ribbon span { display: block; font-size: clamp(0.95rem, 3.6vw, 1.25rem); margin-top: 4px; }
+  .left { color: var(--gold); font-weight: 700; }
+  .qty [hidden] + label, .qty label[hidden] { display: none; }
   .error { color: #ffb0b0; font-size: 0.9rem; margin: 10px 0 0; min-height: 1.2em; }
 
   .done { display: none; text-align: center; }
@@ -234,8 +241,8 @@
 
   <section class="card" id="orderCard">
     <form id="order" novalidate>
-      <h2>Get yours ✨</h2>
-      <p class="sub">Pick up at Beta the week of <b>Dec 14</b>. Need it mailed? Add your address below.</p>
+      <h2 id="formTitle">Get yours ✨</h2>
+      <p class="sub" id="formSub">Pick up at Beta the week of <b>Dec 14</b>. Need it mailed? Add your address below.</p>
 
       <div class="row">
         <label class="sr" for="name">Name</label>
@@ -285,6 +292,8 @@
         <button type="submit" class="btn later" data-pay="pickup">Order &amp; pay at pickup</button>
       </div>
       <button type="submit" id="askBtn" data-pay="none" hidden>Send my question ✨</button>
+      <!-- Shown once sold out -->
+      <button type="submit" class="btn" id="waitBtn" data-pay="wait" hidden>Put me on the wait list ✨</button>
       <p class="error" id="error" role="alert"></p>
     </form>
 
@@ -320,6 +329,9 @@
     VENMO_USER: "johncohnvt",
     PRICE: 30,
   };
+  // Sold out? The page asks the script how many are left (the cap is CAP in the script).
+  // Preview without the script: add ?soldout=1 or ?left=2 to the page address.
+  let waitMode = false;
 
   // Twinkling sparkles
   (function makeSky() {
@@ -367,6 +379,7 @@
     return ` · ${d} with diffuser${d > 1 ? "s" : ""}`;
   }
   function updateQtyNote() {
+    if (waitMode) return;
     const q = qty();
     qtyNote.textContent = q === 0 ? "Just a question" : `$${q * CONFIG.PRICE}`;
     show("orderBtns", q > 0); show("askBtn", q === 0);  // a question gets a plain Send button
@@ -385,6 +398,52 @@
 
   form.addEventListener("change", updateQtyNote);
   updateQtyNote();
+
+  // ---- How many are left ----
+  function applyLeft(left) {
+    if (!(left >= 0)) return;
+    if (left === 0) return setWaitMode();
+    if (left >= 5) return;
+    // Only a few left: hide the bigger quantities
+    for (let n = left + 1; n <= 5; n++) {
+      document.getElementById("q" + n).hidden = true;
+      form.querySelector(`label[for="q${n}"]`).hidden = true;
+    }
+    if (qty() > left) document.getElementById("q1").checked = true;
+    document.getElementById("formSub").insertAdjacentHTML("afterbegin",
+      `<span class="left">Only ${left} left!</span> `);
+    updateQtyNote();
+  }
+  function setWaitMode() {
+    waitMode = true;
+    document.getElementById("formTitle").textContent = "Sold out! 😮";
+    document.getElementById("formSub").innerHTML =
+      "But we're ordering more! Add your name to the wait list and we'll email you when they arrive. Nothing to pay now.";
+    document.getElementById("qtyLabel").textContent = "How many would you like?";
+    qtyNote.textContent = "";
+    for (let n = 0; n <= 5; n++) {  // 1 to 5 (no "0 = just a question")
+      document.getElementById("q" + n).hidden = n === 0;
+      form.querySelector(`label[for="q${n}"]`).hidden = n === 0;
+    }
+    if (qty() === 0) document.getElementById("q1").checked = true;
+    document.getElementById("message").placeholder = "Questions? Comments?";
+    for (const id of ["diffBox", "orderBtns", "askBtn", "dupBox"]) show(id, false);
+    show("waitBtn", true);
+    document.querySelector(".hero").insertAdjacentHTML("beforeend",
+      `<a class="sold-ribbon" href="#orderCard" style="text-decoration:none"><b>SOLD OUT!</b><span>We're ordering more! Join the wait list ✨</span></a>`);
+    document.getElementById("jump").textContent = "✨ Join the wait list ↓";
+  }
+  (function checkLeft() {
+    const u = new URLSearchParams(location.search);
+    if (u.has("soldout")) return setWaitMode();
+    if (u.has("left")) return applyLeft(parseInt(u.get("left"), 10));
+    if (!CONFIG.SHEET_URL) return;
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 10000);
+    fetch(`${CONFIG.SHEET_URL}?status=1`, { signal: ctl.signal })
+      .then((r) => r.json())
+      .then((j) => { if (j && j.ok && typeof j.left === "number") applyLeft(j.left); })
+      .catch(() => {});  // Can't tell: keep taking orders
+  })();
 
   // ---- Catch accidental repeat orders ----
   // 1) This device: remember orders sent from here.
@@ -452,6 +511,7 @@
     if (!form.name.value.trim() || !email || !phone) return errorEl.textContent = "Please add your name, email and phone.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
     const q = qty();
+    if (waitMode) return sendOrder("wait", e.submitter);
     if (q > 0 && dupOK !== email.toLowerCase() + "|" + digits(phone)) {
       const before = alreadyOrdered(email, phone);
       if (before > 0) {
@@ -470,7 +530,8 @@
     const name = data.get("name").trim(), email = data.get("email").trim(), phone = data.get("phone").trim();
     const q = qty(), message = data.get("message").trim();
     data.set("diffusers", updateDiffuser());
-    data.set("pay", q === 0 ? "" : pay);
+    data.set("pay", q === 0 || pay === "wait" ? "" : pay);
+    if (pay === "wait") data.set("waitlist", "1");
 
     if (!name || !email || !phone) return errorEl.textContent = "Please add your name, email and phone.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
@@ -496,6 +557,7 @@
 
     try {
       await sending;
+      if (pay === "wait") return showWaitDone(q);
       if (q > 0) rememberOrder(email, phone, q);
       showDone(q, parseInt(data.get("diffusers"), 10), pay);
     } catch (err) {
@@ -519,6 +581,20 @@
   addEventListener("scroll", updateJump, { passive: true });
   addEventListener("resize", updateJump);
   updateJump();
+
+  function showWaitDone(q) {
+    form.hidden = true;
+    document.getElementById("doneTitle").textContent = "You're on the wait list!";
+    document.getElementById("payBlock").hidden = true;
+    document.querySelector("#done .big").textContent = "📝";
+    document.getElementById("doneNote").innerHTML =
+      `This batch is <b>sold out</b>, but we're ordering more! You're on the <b>wait list</b> for ${q} sparkly Alia${q > 1 ? "s" : ""}.` +
+      `<br><br>We'll email you as soon as they arrive. <b>Nothing to pay now.</b><br><br>A confirmation email is on its way.`;
+    jumpDone = true; jump.classList.add("gone");
+    const done = document.getElementById("done");
+    done.classList.add("show");
+    done.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   function showDone(q, d, pay) {
     form.hidden = true;
