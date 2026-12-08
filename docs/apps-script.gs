@@ -179,7 +179,8 @@ function diffuserPage_(id, t) {
       </select><button class="with" onclick="save(+document.getElementById('n').value)">Save my choice</button>`;
   const html = `${style}<div class="card" id="card">
     <h1>Hi ${first}! ✨</h1>
-    <p>Your order: <b>${qty} sparkly Alia${qty > 1 ? 's' : ''}</b>. Which look would you like?</p>
+    <p>Your order: <b>${qty} sparkly Alia${qty > 1 ? 's' : ''}</b></p>
+    <p>Sorry to ask again! Our order form had a glitch and didn’t save your diffuser choice. Which look would you like?</p>
     <img src="${PAGE_URL}alia-poster.jpg" alt="Left: with diffuser (soft glowing dots). Right: without (rainbow rings)">
     <p class="muted">In this photo: <b>with diffuser</b> on the left (soft glowing dots), <b>without</b> on the right (sparkly rainbow rings)</p>
     ${current}${choices}<p class="muted" id="msg"></p></div>
