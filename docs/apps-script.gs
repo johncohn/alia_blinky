@@ -140,6 +140,21 @@ function askBuyersAboutDiffusers() {
   ui.alert(`Sent ${sent}. ${todo.length - sent} still to ask.` + (todo.length > sent ? ' Run this again tomorrow.' : ''));
 }
 
+// Sends the question to just the selected row, to try it on yourself first
+function askSelectedRow() {
+  const ui = SpreadsheetApp.getUi();
+  const sheet = SpreadsheetApp.getActiveSheet();
+  const r = sheet.getActiveRange().getRow();
+  if (sheet.getName() !== SHEET_NAME || r < 2) return ui.alert('Click a cell in an order row on the Signups tab first.');
+  const v = sheet.getRange(r, 1, 1, HEADERS.length).getValues()[0];
+  const email = String(v[COL.email - 1]).trim(), qty = Number(v[COL.qty - 1]) || 0;
+  if (!qty || !email || !(v[COL.time - 1] instanceof Date)) return ui.alert('That row needs a timestamp, an email and a quantity.');
+  if (ui.alert(`Send the diffuser question to ${v[COL.name - 1]} (${email})?`, ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  sendDiffuserQuestion_(v[COL.name - 1], email, qty, v[COL.time - 1].getTime());
+  sheet.getRange(r, COL.asked).setValue(new Date());
+  ui.alert('Sent.');
+}
+
 function sendDiffuserQuestion_(name, email, qty, id) {
   const first = esc_(String(name).split(' ')[0] || 'there');
   const link = `${WEB_APP_URL}?act=diff&id=${id}&t=${token_(id, email)}`;
@@ -330,6 +345,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Sparkly Alia')
     .addItem('Turn on payment emails', 'installPaidTrigger')
     .addItem('Ask buyers about diffusers', 'askBuyersAboutDiffusers')
+    .addItem('Ask just the selected row (test)', 'askSelectedRow')
     .addToUi();
 }
 
