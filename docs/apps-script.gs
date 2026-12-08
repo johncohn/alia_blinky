@@ -11,6 +11,8 @@
  *     contact details, and a Venmo button + QR code ("pay now or when your
  *     Alia is delivered")
  *   - Emails you (the sheet owner) about each sign-up
+ *   - Tells the page if an email/phone has already ordered, so it can ask
+ *     "did you mean to order again?"
  *   - When you tick "Paid?" on a row, emails that buyer a payment
  *     confirmation (once - the time it was sent goes in "Paid email sent")
  */
@@ -29,7 +31,7 @@ const NOTIFY_OWNER = true;                   // Email you about every sign-up
 const SHEET_NAME = 'Signups';
 // New columns go at the end so sheets made by older versions keep working.
 const HEADERS = ['Timestamp', 'Name', 'Email', 'Phone', 'Quantity', 'Total ($)', 'Message', 'Paid?', 'Paid email sent', 'Diffusers', 'Pays by'];
-const COL = { name: 2, email: 3, qty: 5, total: 6, paid: 8, paidSent: 9, diff: 10, pays: 11 };
+const COL = { name: 2, email: 3, phone: 4, qty: 5, total: 6, paid: 8, paidSent: 9, diff: 10, pays: 11 };
 
 // ---------------------------------------------------------------------------
 // Form submissions from the page
@@ -67,6 +69,34 @@ function doPost(e) {
       `Name: ${name}\nEmail: ${email}\nPhone: ${phone}\nQuantity: ${qty}\nWith diffuser: ${diff} of ${qty}\nTotal: $${total}\nPays by: ${pays}\n\nMessage:\n${message || '(none)'}`);
   }
   return reply_();
+}
+
+// ---------------------------------------------------------------------------
+// Repeat-order check: the page asks "has this email or phone ordered already?"
+// Answers only with how many they've ordered, nothing else from the sheet.
+// ---------------------------------------------------------------------------
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.check !== '1') return reply_();
+  const email = String(p.email || '').trim().toLowerCase();
+  const phone = digits_(p.phone);
+  let ordered = 0;
+  const sheet = getSheet_();
+  const n = sheet.getLastRow() - 1;
+  if (n > 0 && (email || phone.length >= 7)) {
+    sheet.getRange(2, 1, n, COL.qty).getValues().forEach(v => {
+      const sameEmail = email && String(v[COL.email - 1]).trim().toLowerCase() === email;
+      const samePhone = phone.length >= 7 && digits_(v[COL.phone - 1]) === phone;
+      if (sameEmail || samePhone) ordered += Number(v[COL.qty - 1]) || 0;
+    });
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, ordered }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Last 10 digits of a phone number, so 1-802-555-1234 and (802) 555 1234 match
+function digits_(v) {
+  return String(v || '').replace(/\D/g, '').slice(-10);
 }
 
 // ---------------------------------------------------------------------------

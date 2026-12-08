@@ -182,6 +182,9 @@
   .done .note { font-size: 1.1rem; line-height: 1.45; margin: 18px 0 6px; }
   .done .small { font-size: 0.85rem; margin-top: 0; }
   .btn.later { background: transparent; color: var(--text, #fff); border: 1.5px solid var(--card-line); box-shadow: none; }
+  .dup { margin: 0 0 12px; padding: 14px; border-radius: 14px; background: rgba(255, 196, 90, 0.14); border: 1.5px solid #f6c35a; }
+  .dup p { margin: 0 0 10px; }
+  .dup .btn { margin-top: 8px; }
   .error { color: #ffb0b0; font-size: 0.9rem; margin: 10px 0 0; min-height: 1.2em; }
 
   .done { display: none; text-align: center; }
@@ -268,6 +271,13 @@
       <label class="sr" for="message">Questions, comments or mailing address</label>
       <textarea id="message" name="message" placeholder="Questions? Comments? Mailing address?"></textarea>
       <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+      <!-- Shown when this email, phone or device has already ordered -->
+      <div class="dup" id="dupBox" hidden>
+        <p>👀 <b>Looks like you've already ordered<span id="dupQty"></span>.</b> Did you mean to order again?</p>
+        <button type="button" class="btn venmo" id="dupYes">Yes, this is an extra order</button>
+        <button type="button" class="btn later" id="dupNo">No, I'm already set</button>
+      </div>
 
       <!-- One tap: send the order, and (for Venmo) open Venmo with the payment filled in -->
       <div id="orderBtns">
@@ -376,15 +386,86 @@
   form.addEventListener("change", updateQtyNote);
   updateQtyNote();
 
+  // ---- Catch accidental repeat orders ----
+  // 1) This device: remember orders sent from here.
+  // 2) The sheet: ask the script whether this email or phone has ordered (checked while they type,
+  //    so the answer is ready by the time they tap an order button).
+  const digits = (v) => String(v || "").replace(/\D/g, "").slice(-10);
+  const LS_KEY = "sparklyAliaOrders";
+  function localOrders() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY)) || []; } catch (e) { return []; }
+  }
+  function rememberOrder(email, phone, q) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify([...localOrders(), { email: email.toLowerCase(), phone: digits(phone), q }])); } catch (e) {}
+  }
+  let sheetCheck = { key: "", ordered: 0 };
+  let checkTimer;
+  function checkSheet() {
+    const email = form.email.value.trim().toLowerCase(), phone = digits(form.phone.value);
+    const key = email + "|" + phone;
+    if (!CONFIG.SHEET_URL || key === sheetCheck.key || (!/@.+\./.test(email) && phone.length < 7)) return;
+    sheetCheck = { key, ordered: 0 };
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
+    fetch(`${CONFIG.SHEET_URL}?check=1&email=${encodeURIComponent(email)}&phone=${phone}`, { signal: ctl.signal })
+      .then((r) => r.json())
+      .then((j) => { if (sheetCheck.key === key) sheetCheck.ordered = Number(j.ordered) || 0; })
+      .catch(() => {});  // If the check fails, just don't warn
+  }
+  for (const f of [form.email, form.phone]) {
+    f.addEventListener("input", () => { clearTimeout(checkTimer); checkTimer = setTimeout(checkSheet, 700); });
+    f.addEventListener("change", checkSheet);
+  }
+  // How many they've already ordered (0 = no earlier order found)
+  function alreadyOrdered(email, phone) {
+    const e = email.toLowerCase(), p = digits(phone);
+    const local = localOrders().filter((o) => o.email === e || (p.length >= 7 && o.phone === p))
+      .reduce((n, o) => n + (o.q || 0), 0);
+    const sheet = sheetCheck.key === e + "|" + p ? sheetCheck.ordered : 0;
+    return Math.max(local, sheet);
+  }
+  let dupOK = "", pendingPay = "pickup";
+  document.getElementById("dupYes").addEventListener("click", () => {
+    dupOK = form.email.value.trim().toLowerCase() + "|" + digits(form.phone.value);
+    show("dupBox", false); show("orderBtns", true);
+    sendOrder(pendingPay, null);  // this tap counts as the order tap, so Venmo can still open
+  });
+  document.getElementById("dupNo").addEventListener("click", () => {
+    form.hidden = true;
+    document.getElementById("doneTitle").textContent = "You're all set!";
+    document.getElementById("payBlock").hidden = true;
+    document.getElementById("doneNote").textContent = "Your earlier order is saved. Check your email for its confirmation.";
+    document.querySelector("#done .big").textContent = "👍";
+    jumpDone = true; jump.classList.add("gone");
+    document.getElementById("done").classList.add("show");
+  });
+
   // Enter in a text box shouldn't submit (it would pick the first button: Venmo)
   form.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
   });
 
-  form.addEventListener("submit", async (e) => {
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     errorEl.textContent = "";
     const pay = (e.submitter && e.submitter.dataset.pay) || "pickup";
+    const email = form.email.value.trim(), phone = form.phone.value.trim();
+    if (!form.name.value.trim() || !email || !phone) return errorEl.textContent = "Please add your name, email and phone.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
+    const q = qty();
+    if (q > 0 && dupOK !== email.toLowerCase() + "|" + digits(phone)) {
+      const before = alreadyOrdered(email, phone);
+      if (before > 0) {
+        pendingPay = pay;
+        document.getElementById("dupQty").textContent = ` (${before} sparkly Alia${before > 1 ? "s" : ""})`;
+        show("orderBtns", false); show("dupBox", true);
+        document.getElementById("dupBox").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+    }
+    sendOrder(pay, e.submitter);
+  });
+
+  async function sendOrder(pay, submitter) {
     const data = new FormData(form);
     const name = data.get("name").trim(), email = data.get("email").trim(), phone = data.get("phone").trim();
     const q = qty(), message = data.get("message").trim();
@@ -395,10 +476,10 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
     if (q === 0 && !message) return errorEl.textContent = "Add a message, or pick how many you'd like.";
 
-    const buttons = form.querySelectorAll("button[type=submit]");
+    const buttons = form.querySelectorAll("button");
     buttons.forEach((b) => (b.disabled = true));
-    const label = e.submitter ? e.submitter.textContent : "";
-    if (e.submitter) e.submitter.textContent = "Sending…";
+    const label = submitter ? submitter.textContent : "";
+    if (submitter) submitter.textContent = "Sending…";
 
     // Start sending. keepalive lets it finish even if the page goes to the Venmo app.
     // (Apps Script doesn't return CORS headers we can read, so send and trust delivery.)
@@ -415,13 +496,14 @@
 
     try {
       await sending;
+      if (q > 0) rememberOrder(email, phone, q);
       showDone(q, parseInt(data.get("diffusers"), 10), pay);
     } catch (err) {
       errorEl.textContent = "Couldn't send. Check your connection and try again.";
       buttons.forEach((b) => (b.disabled = false));
-      if (e.submitter) e.submitter.textContent = label;
+      if (submitter) submitter.textContent = label;
     }
-  });
+  }
 
   // Floating "Order yours" button (phones): smooth-scroll to the form, hide while the form is visible
   const jump = document.getElementById("jump"), orderCard = document.getElementById("orderCard");

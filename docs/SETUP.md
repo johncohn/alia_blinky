@@ -93,6 +93,8 @@ Delete the test row afterwards.
 
 ## Notes
 
+- **Repeat orders:** before sending an order, the page checks whether that email or phone number (last 10 digits) has already ordered, either from this device or in the sheet (the script's `doGet` answers with just the number ordered). If so, it asks "Did you mean to order again?" first. If the check can't reach the sheet, the order goes through as normal.
+
 - **Privacy:** buyers' details go only to your Google Sheet.
 - **Spam:** a hidden field catches simple bots.
 - **No outside fonts or scripts.** Safari's Advanced Privacy Protection (and some ad blockers) block Google Fonts, which left iPhones on a blank page with a "Reduce Protections" warning. The font is now served from `docs/fonts/`, so keep it that way.
