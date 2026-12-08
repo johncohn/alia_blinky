@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sparkly Alia Card</title>
+<!-- Wide 960×540 card for Slack and email. The video area (.photo) is filled in when the GIF is made. -->
+<style>
+  @font-face { font-family: "Fredoka"; font-weight: 300 700; src: url("fonts/fredoka-latin.woff2") format("woff2"); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 960px; height: 540px; overflow: hidden; background: #fff; color: #2a1838;
+    font: 16px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .card { position: relative; width: 960px; height: 540px; padding: 26px 30px; overflow: hidden;
+    display: grid; grid-template-columns: 1fr 290px; grid-template-rows: auto 1fr auto; gap: 0 26px; }
+  .card::before, .card::after { content: ""; position: absolute; border-radius: 50%; filter: blur(60px); opacity: .35; }
+  .card::before { width: 380px; height: 380px; background: #ff9fb6; top: -160px; right: -120px; }
+  .card::after  { width: 380px; height: 380px; background: #9fd6ff; bottom: -200px; left: -140px; }
+  .card > * { position: relative; z-index: 1; }
+  h1 { grid-column: 1 / -1; font: 700 50px/1 "Fredoka", sans-serif; margin-bottom: 16px; }
+  h1 .a { color: #f0a400; } h1 .b { color: #ff5f86; } h1 .c { color: #3aa7e8; }
+  .left { display: flex; flex-direction: column; gap: 12px; }
+  .photo-wrap { position: relative; }
+  .photo { width: 100%; height: 270px; border-radius: 18px; background: #ccc; box-shadow: 0 6px 18px rgba(42,24,56,.25); }
+  .look { position: absolute; bottom: 10px; padding: 3px 10px; border-radius: 999px; font-size: 15px; font-weight: 600;
+    background: #3a2a48; color: #fff; }
+  .look.l { left: 10px; } .look.r { right: 10px; }
+  .chips { display: flex; gap: 8px; }
+  .chips span { flex: 1; text-align: center; padding: 7px 4px; border-radius: 12px; background: #f6f1fa;
+    border: 1px solid #e6dcef; font-weight: 600; font-size: 16px; }
+  .scan { grid-row: 2 / 4; grid-column: 2; align-self: stretch; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; border: 4px solid #2a1838; border-radius: 22px; background: #fff; padding: 14px; }
+  .scan-head { font: 700 32px/1 "Fredoka", sans-serif; margin-bottom: 12px; }
+  .scan img { width: 244px; height: 244px; image-rendering: pixelated; display: block; }
+  .scan-url { font-size: 14px; color: #6b5878; margin-top: 8px; }
+  .deal { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 12px 16px; border-radius: 16px;
+    background: linear-gradient(100deg, #ffe3ea, #fff1cf); border: 2px solid #f6c35a; }
+  .price { font: 700 52px/1 "Fredoka", sans-serif; color: #e8a21a; }
+  .deal-text { font: 600 20px/1.25 "Fredoka", sans-serif; }
+  .deal-text b { color: #c4580f; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1><span class="a">Your own</span> <span class="b">sparkly</span> <span class="c">Alia</span></h1>
+  <div class="left">
+    <div class="photo-wrap">
+      <div class="photo"></div>
+      <span class="look l">Without diffuser</span><span class="look r">With diffuser</span>
+    </div>
+    <div class="chips"><span>✈️ Flight-pattern lights</span><span>👏 Clap on, clap off</span><span>🎵 Dances to music</span></div>
+  </div>
+  <div class="scan">
+    <div class="scan-head">Scan to order ✨</div>
+    <img src="qr-signup.png" alt="QR code for the order page">
+    <div class="scan-url">johncohn.github.io/alia_blinky</div>
+  </div>
+  <div class="deal">
+    <div class="price">$30</div>
+    <div class="deal-text">Every dollar goes to the Feeding Champlain Valley food bank, and it's matched: <b>$60 to feed local families</b> 🍎</div>
+  </div>
+</div>
+<script>
+  // Lets the GIF script find where to put the video
+  addEventListener("load", () => setTimeout(() => {
+    const r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; };
+    document.body.dataset.rects = JSON.stringify({ photo: r(document.querySelector(".photo")),
+      looks: [...document.querySelectorAll(".look")].map(r) });
+  }, 300));
+</script>
+</body>
+</html>
