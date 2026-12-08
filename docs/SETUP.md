@@ -55,6 +55,7 @@ If you change the script later, use **Deploy → Manage deployments → Edit →
 - New sign-ups appear as rows on the **Signups** tab. **Diffusers** says how many of that order should have a diffuser, and **Pays by** says "Venmo (now)" or "At pickup". (These columns are at the end so older sheets keep working; the script adds the headers itself.)
 - "Venmo (now)" means they were sent to Venmo, not that the money arrived. Check Venmo before ticking **Paid?**.
 - When someone's Venmo payment arrives, tick **Paid?** on their row. They get a payment confirmation, and the time it was sent appears in **Paid email sent**. It's only ever sent once per row.
+- **Asking about diffusers:** **Sparkly Alia → Ask buyers about diffusers** emails everyone whose **Diffusers** cell is blank a link to a one-tap "with or without?" page; their answer fills in the cell. **Diffuser asked** records when each was sent, so running it again only reaches people not yet asked (handy when Gmail's daily limit cuts a run short). Set `WEB_APP_URL` in the script to its own `/exec` address first.
 - If someone pays at pickup, tick **Paid?** then too, if you'd like them to get the email.
 - Gmail lets a script send about **100 emails a day** on a personal account. That's plenty here, but worth knowing.
 
