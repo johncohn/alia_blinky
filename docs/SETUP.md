@@ -9,6 +9,7 @@ Other files:
 |------|------------|
 | `flyer.html` | One-page printable flyer (https://johncohn.github.io/alia_blinky/flyer.html). Open it and press ⌘P. |
 | `sparkly-alia-flyer.pdf` | The same flyer as a ready-to-print PDF (US Letter) |
+| `sparkly-alia-flyer.gif` | Animated version of the flyer (the video plays in the photo), for Slack or email |
 | `qr-signup.png` | QR code to the sign-up page, with a full white margin so phones scan it easily (used on the flyer) |
 | `flyer-photo.jpg` | Still from the video, used on the flyer |
 | `fonts/fredoka-latin.woff2` | The Fredoka font, hosted here (see Notes) |
