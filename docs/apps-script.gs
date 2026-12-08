@@ -109,12 +109,15 @@ function doGet(e) {
   return json_({ ok: true, ordered });
 }
 
-// Adds up the Quantity column
+// Adds up the Quantity column, counting only real order rows (ones with a Timestamp),
+// so a total row or notes at the bottom of the sheet don't count as orders
 function totalSold_() {
   const sheet = getSheet_();
   const n = sheet.getLastRow() - 1;
   if (n < 1) return 0;
-  return sheet.getRange(2, COL.qty, n, 1).getValues().reduce((t, v) => t + (Number(v[0]) || 0), 0);
+  return sheet.getRange(2, 1, n, COL.qty).getValues()
+    .filter(v => v[COL.time - 1] instanceof Date)
+    .reduce((t, v) => t + (Number(v[COL.qty - 1]) || 0), 0);
 }
 
 // ---------------------------------------------------------------------------
