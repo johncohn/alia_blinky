@@ -131,6 +131,12 @@
   input::placeholder, textarea::placeholder { color: rgba(214, 198, 224, 0.7); }
   input:focus, textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255, 211, 107, 0.18); }
   textarea { min-height: 72px; resize: vertical; }
+  select.field {
+    width: 100%; padding: 13px 15px; font: inherit; color: var(--text); background: var(--input);
+    border: 1px solid var(--card-line); border-radius: 14px; outline: none; appearance: auto;
+  }
+  select.field:invalid { color: rgba(214, 198, 224, 0.7); }
+  select.field option { color: #222; }
 
   .qty-head { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0 8px; }
   .qty-head span:first-child { font-family: var(--display); font-weight: 600; }
@@ -242,7 +248,7 @@
   <section class="card" id="orderCard">
     <form id="order" novalidate>
       <h2 id="formTitle">Get yours ✨</h2>
-      <p class="sub" id="formSub">Pick up at Beta the week of <b>Dec 14</b>. Need it mailed? Add your address below.</p>
+      <p class="sub" id="formSub">We'll bring it to your Beta building the week of <b>Dec 14</b>.</p>
 
       <div class="row">
         <label class="sr" for="name">Name</label>
@@ -275,8 +281,15 @@
         <input type="hidden" name="diffusers" id="diffusers" value="0">
       </div>
 
-      <label class="sr" for="message">Questions, comments or mailing address</label>
-      <textarea id="message" name="message" placeholder="Questions? Comments? Mailing address?"></textarea>
+      <div class="row" id="bldgRow">
+        <label class="sr" for="building">Which Beta building should we bring it to?</label>
+        <select class="field" id="building" name="building" required>
+          <option value="" selected disabled>📍 Which Beta building should we bring it to?</option>
+        </select>
+      </div>
+
+      <label class="sr" for="message">Questions or comments</label>
+      <textarea id="message" name="message" placeholder="Questions? Comments?"></textarea>
       <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
 
       <!-- Shown when this email, phone or device has already ordered -->
@@ -289,7 +302,7 @@
       <!-- One tap: send the order, and (for Venmo) open Venmo with the payment filled in -->
       <div id="orderBtns">
         <button type="submit" class="btn venmo" data-pay="venmo">Order &amp; pay now with Venmo</button>
-        <button type="submit" class="btn later" data-pay="pickup">Order &amp; pay at pickup</button>
+        <button type="submit" class="btn later" data-pay="pickup">Order &amp; pay when I get it</button>
       </div>
       <button type="submit" id="askBtn" data-pay="none" hidden>Send my question ✨</button>
       <!-- Shown once sold out -->
@@ -308,7 +321,7 @@
           <p class="muted small">Venmo didn't open? Scan this, or <a id="venmoAgain" href="#" target="_blank" rel="noopener">try again</a>.</p>
         </div>
         <div id="paidLater" hidden>
-          <p class="note">✅ <b>Got it!</b><br>You'll pay at pickup.</p>
+          <p class="note">✅ <b>Got it!</b><br>You'll pay when you get it.</p>
           <p class="muted small">Changed your mind? <a id="venmoLater" href="#" target="_blank" rel="noopener">Pay now with Venmo</a></p>
         </div>
       </div>
@@ -329,6 +342,23 @@
     VENMO_USER: "johncohnvt",
     PRICE: 30,
   };
+  // Beta buildings (keep in step with BUILDINGS in apps-script.gs: the script only accepts these)
+  const BUILDINGS = [
+    "NH: North Hangar (South Burlington)",
+    "S40: Production Facility, South 40 (South Burlington)",
+    "MxT: Maintenance & Training Center (South Burlington)",
+    "D1: Charge System Manufacturing, Ave D (Williston)",
+    "D2: Production Development Center, Ave D (Williston)",
+    "KIM: Kimball Health Clinic",
+    "STA: Battery Development & Test Center (St. Albans)",
+    "PBG ND3: Paint Facility (Plattsburgh)",
+    "PBG ND6: Flight Test Center (Plattsburgh)",
+    "RDU: Flight Control Engineering Center (Raleigh)",
+    "YUL: Montreal Office",
+    "DC: Flight Simulation & Military Sales (Washington)",
+    "OH: Flight Simulation Center (Ohio)",
+  ];
+  const MAIL_IT = "I don't work in a Beta building: please mail it";
   // Sold out? The page asks the script how many are left (the cap is CAP in the script).
   // Preview without the script: add ?soldout=1 or ?left=2 to the page address.
   let waitMode = false;
@@ -383,6 +413,7 @@
     const q = qty();
     qtyNote.textContent = q === 0 ? "Just a question" : `$${q * CONFIG.PRICE}`;
     show("orderBtns", q > 0); show("askBtn", q === 0);  // a question gets a plain Send button
+    show("bldgRow", q > 0);
     updateDiffuser();
   }
   // Phones: open the Venmo app straight to a payment to you with the amount filled in.
@@ -395,6 +426,21 @@
     return isPhone ? `venmo://paycharge?${p}` : `https://account.venmo.com/pay?${p}`;
   }
   const show = (id, on = true) => { document.getElementById(id).hidden = !on; };
+
+  // Building list. "Mail it" turns the message box into the mailing address box.
+  const buildingSel = document.getElementById("building"), messageBox = document.getElementById("message");
+  for (const b of BUILDINGS) buildingSel.add(new Option(b, b));
+  buildingSel.add(new Option("📦 " + MAIL_IT, MAIL_IT));
+  buildingSel.addEventListener("change", () => {
+    messageBox.placeholder = buildingSel.value === MAIL_IT ? "Your mailing address (name, street, town, state, zip)" : "Questions? Comments?";
+  });
+  // What's wrong with the building / address, if anything
+  function buildingProblem(q) {
+    if (q === 0 || waitMode) return "";
+    if (!buildingSel.value) return "Please choose which Beta building we should bring it to.";
+    if (buildingSel.value === MAIL_IT && messageBox.value.trim().length < 10) return "Please add your mailing address in the box below.";
+    return "";
+  }
 
   form.addEventListener("change", updateQtyNote);
   updateQtyNote();
@@ -431,7 +477,7 @@
     }
     if (qty() === 0) document.getElementById("q1").checked = true;
     document.getElementById("message").placeholder = "Questions? Comments?";
-    for (const id of ["diffBox", "orderBtns", "askBtn", "dupBox"]) show(id, false);
+    for (const id of ["diffBox", "bldgRow", "orderBtns", "askBtn", "dupBox"]) show(id, false);
     show("waitBtn", true);
     document.querySelector(".hero").insertAdjacentHTML("beforeend",
       `<a class="sold-ribbon" href="#orderCard" style="text-decoration:none"><b>SOLD OUT!</b><span>We're ordering more! Join the wait list ✨</span></a>`);
@@ -516,6 +562,8 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
     const q = qty();
     if (waitMode) return sendOrder("wait", e.submitter);
+    const bp = buildingProblem(q);
+    if (bp) { errorEl.textContent = bp; (buildingSel.value ? messageBox : buildingSel).focus(); return; }
     if (q > 0 && dupOK !== email.toLowerCase() + "|" + digits(phone)) {
       const before = alreadyOrdered(email, phone);
       if (before > 0) {
@@ -540,6 +588,8 @@
     if (!name || !email || !phone) return errorEl.textContent = "Please add your name, email and phone.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errorEl.textContent = "That email doesn't look quite right.";
     if (q === 0 && !message) return errorEl.textContent = "Add a message, or pick how many you'd like.";
+    if (buildingProblem(q)) return errorEl.textContent = buildingProblem(q);
+    if (q === 0 || pay === "wait") data.set("building", "");
 
     const buttons = form.querySelectorAll("button");
     buttons.forEach((b) => (b.disabled = true));

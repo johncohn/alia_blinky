@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sparkly Alia: finish your order</title>
+<meta name="robots" content="noindex">
+<!--
+  "Finish my order" page, linked from the catch-up email (see sendQuestions_ in apps-script.gs).
+  The link carries the order's id + token and a few display details (first name, how many, paid?).
+  Each pick is sent to the script straight away (doPost act=details), so there's no Save button.
+  Hosted here on GitHub Pages rather than as an Apps Script page, because some work networks
+  block Google's googleusercontent.com pages.
+-->
+<style>
+  @font-face {
+    font-family: "Fredoka"; font-style: normal; font-weight: 300 700; font-display: swap;
+    src: url("fonts/fredoka-latin.woff2") format("woff2");
+  }
+  :root { --text: #fff6ec; --muted: #d6c6e0; --gold: #ffd36b; --display: "Fredoka", ui-rounded, system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; text-align: center; color: var(--text);
+    font-family: -apple-system, system-ui, "Segoe UI", Arial, sans-serif;
+    background: linear-gradient(160deg, #1d0f33, #0e1430) fixed; min-height: 100vh; }
+  .card { max-width: 440px; margin: 0 auto; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 20px; padding: 24px 20px; }
+  h1 { font-family: var(--display); font-size: 28px; margin: 0 0 6px; }
+  h2 { font-family: var(--display); font-size: 20px; margin: 22px 0 6px; text-align: left; }
+  p { line-height: 1.45; }
+  img.photo { width: 100%; border-radius: 14px; margin: 6px 0 0; display: block; }
+  select, textarea { font: inherit; font-size: 17px; padding: 11px; border-radius: 10px; width: 100%; margin: 4px 0; border: 0; color: #222; background: #fff; }
+  textarea { min-height: 84px; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .note { background: #3d2a12; border-left: 4px solid #f0a400; padding: 10px 12px; border-radius: 8px; text-align: left; font-size: 15px; margin: 6px 0; }
+  .saved { margin: 16px 0 4px; padding: 10px; border-radius: 10px; background: #1f3a2c; color: #bff2d2; font-size: 15px; }
+  .saved.err { background: #4a1f26; color: #ffc7cf; }
+  .paybox { margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.15); }
+  .pay { display: inline-block; background: #3d95ce; color: #fff; padding: 13px 22px; border-radius: 10px; text-decoration: none; font-weight: bold; font-size: 17px; }
+  .qr { display: block; width: 150px; margin: 4px auto 0; background: #fff; padding: 8px; border-radius: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <h1 id="hi">Hi! ✨</h1>
+  <p id="order">Just two quick picks:</p>
+  <img class="photo" src="alia-poster.jpg" alt="Left: with diffuser. Right: without">
+  <p class="muted" style="margin-top:4px">Left: with diffuser · Right: without</p>
+
+  <h2>Do you want diffusers?</h2>
+  <select id="d"><option value="" disabled selected>Choose…</option></select>
+
+  <h2>Deliver to?</h2>
+  <p class="note" id="mailNote" hidden>📦 If you're in a Beta building, we'd love to bring it to you instead of mailing. Thanks!</p>
+  <select id="b"><option value="" disabled selected>Your Beta building…</option></select>
+  <div id="mailRow" hidden>
+    <p class="muted" style="text-align:left;margin:8px 0 0">Mailing address:</p>
+    <textarea id="m" placeholder="Name, street, town, state, zip"></textarea>
+  </div>
+
+  <p class="saved" id="msg">Your answers save automatically as you pick them.</p>
+
+  <div class="paybox" id="paybox" hidden>
+    <p style="margin:0 0 10px">💙 You can pay now with Venmo, or pay later when you get your Alia.</p>
+    <a class="pay" id="payBtn" target="_blank" rel="noopener" hidden></a>
+    <div id="payQr" hidden>
+      <img class="qr" src="venmo-qr.png" alt="Venmo QR code">
+      <p class="muted" style="margin:6px 0 0" id="qrNote"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Same as index.html / apps-script.gs
+  const SHEET_URL = "https://script.google.com/macros/s/AKfycbyxQpMxWPl3k1uMgrpfdXuI3RQ2JaVBlzeGvemjemgUBTGbVx1P4tDox5qe29wr2Hd1Sg/exec";
+  const VENMO_USER = "johncohnvt", PRICE = 30;
+  const BUILDINGS = [
+    "NH: North Hangar (South Burlington)",
+    "S40: Production Facility, South 40 (South Burlington)",
+    "MxT: Maintenance & Training Center (South Burlington)",
+    "D1: Charge System Manufacturing, Ave D (Williston)",
+    "D2: Production Development Center, Ave D (Williston)",
+    "KIM: Kimball Health Clinic",
+    "STA: Battery Development & Test Center (St. Albans)",
+    "PBG ND3: Paint Facility (Plattsburgh)",
+    "PBG ND6: Flight Test Center (Plattsburgh)",
+    "RDU: Flight Control Engineering Center (Raleigh)",
+    "YUL: Montreal Office",
+    "DC: Flight Simulation & Military Sales (Washington)",
+    "OH: Flight Simulation Center (Ohio)",
+  ];
+  const MAIL_IT = "I don't work in a Beta building: please mail it";
+
+  const $ = (x) => document.getElementById(x);
+  const u = new URLSearchParams(location.search);
+  const id = u.get("id") || "", t = u.get("t") || "";
+  const name = (u.get("n") || "").slice(0, 40), qty = Math.max(1, Math.min(5, parseInt(u.get("q"), 10) || 1));
+  const paid = u.get("p") === "1", mailAsked = u.get("m") === "1";
+
+  if (!id || !t) {
+    $("card").innerHTML = "<h1>Hmm, that link didn't work</h1><p>Please reply to the email with your answers instead. Thanks!</p>";
+  } else {
+    $("hi").textContent = `Hi${name ? " " + name : ""}! ✨`;
+    $("order").innerHTML = `Your order: <b>${qty} sparkly Alia${qty > 1 ? "s" : ""}</b>. Just two quick picks:`;
+
+    // Diffuser choices (value = how many WITH a diffuser)
+    const d = $("d");
+    if (qty === 1) { d.add(new Option("✨ With diffuser", 1)); d.add(new Option("🌈 Without diffuser", 0)); }
+    else for (let n = 0; n <= qty; n++) {
+      const w = qty - n;
+      d.add(new Option(n === 0 ? `All ${qty} with diffusers` : n === qty ? `All ${qty} without` : `${w} with, ${n} without`, w));
+    }
+
+    const b = $("b");
+    for (const x of BUILDINGS) b.add(new Option(x, x));
+    b.add(new Option("📦 " + MAIL_IT, MAIL_IT));
+    $("mailNote").hidden = !mailAsked;
+
+    // Pay: phones get a button that opens Venmo; computers get the QR code to scan
+    if (!paid) {
+      const amount = qty * PRICE;
+      const isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      const p = new URLSearchParams({ txn: "pay", recipients: VENMO_USER, amount: String(amount), note: "Sparkly Alia ✨" })
+        .toString().replace(/\+/g, "%20");
+      $("payBtn").href = isPhone ? `venmo://paycharge?${p}` : `https://account.venmo.com/pay?${p}`;
+      $("payBtn").textContent = `Pay $${amount} with Venmo`;
+      if (isPhone) $("payBtn").removeAttribute("target");
+      $("payBtn").hidden = !isPhone;
+      $("payQr").hidden = isPhone;
+      $("qrNote").textContent = `Scan with your phone to pay $${amount}`;
+      $("paybox").hidden = false;
+    }
+
+    // Every pick is sent straight away, so nobody has to remember a Save button
+    let timer;
+    const mailBox = () => { $("mailRow").hidden = b.value !== MAIL_IT; };
+    function save() {
+      clearTimeout(timer);
+      const dv = d.value, bv = b.value, mv = $("m").value.trim();
+      if (dv === "" && !bv) return;
+      const msg = $("msg");
+      msg.className = "saved"; msg.textContent = "Saving…";
+      const body = new URLSearchParams({ act: "details", id, t, d: dv, b: bv, m: bv === MAIL_IT ? mv : "" });
+      // Apps Script doesn't send CORS headers, so we can't read the reply; a sent request means saved
+      fetch(SHEET_URL, { method: "POST", mode: "no-cors", keepalive: true, body })
+        .then(() => {
+          const where = bv === MAIL_IT ? "We'll mail it to the address you gave." : bv ? `We'll bring it to <b>${bv.replace(/</g, "&lt;")}</b> the week of December 14.` : "";
+          msg.innerHTML = dv === "" ? "✓ Saved. Now: do you want diffusers?"
+            : !bv ? "✓ Saved. Now: where should we deliver it?"
+            : bv === MAIL_IT && mv.length < 10 ? "✓ Saved. Please add your mailing address."
+            : `✓ <b>All set, thank you! 🎉</b><br>${d.options[d.selectedIndex].text}. ${where}`;
+        })
+        .catch(() => { msg.className = "saved err"; msg.textContent = "Sorry, that didn't save. Check your connection and pick again, or reply to the email."; });
+    }
+    d.addEventListener("change", save);
+    b.addEventListener("change", () => { mailBox(); save(); });
+    $("m").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(save, 900); });
+    $("m").addEventListener("change", save);
+  }
+</script>
+</body>
+</html>
