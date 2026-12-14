@@ -27,6 +27,7 @@ const VENMO_USER = 'johncohnvt';
 const PAGE_URL = 'https://johncohn.github.io/alia_blinky/';  // Venmo QR image is loaded from here
 const PRICE = 30;
 const PICKUP_TEXT = 'We\'ll bring it to your Beta building the week of December 14.';
+const ADMIN_KEY = '';                       // Secret key for trusted tools to read/update the sheet (blank = off; never publish it)
 const NOTIFY_OWNER = true;                   // Email you about every sign-up
 // This script's own web app address (Deploy -> Manage deployments -> Web app URL), for emailed links
 const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyxQpMxWPl3k1uMgrpfdXuI3RQ2JaVBlzeGvemjemgUBTGbVx1P4tDox5qe29wr2Hd1Sg/exec';
@@ -42,6 +43,7 @@ const BUILDINGS = [
   'MxT: Maintenance & Training Center (South Burlington)',
   'D1: Charge System Manufacturing, Ave D (Williston)',
   'D2: Production Development Center, Ave D (Williston)',
+  'TP: Tech Park',
   'KIM: Kimball Health Clinic',
   'STA: Battery Development & Test Center (St. Albans)',
   'PBG ND3: Paint Facility (Plattsburgh)',
@@ -66,6 +68,7 @@ const COL = { time: 1, name: 2, email: 3, phone: 4, qty: 5, total: 6, msg: 7, pa
 // ---------------------------------------------------------------------------
 function doPost(e) {
   const p = (e && e.parameter) || {};
+  if (p.admin) return isAdmin_(p) && p.act === 'set' ? adminSet_(p) : json_({ ok: false, error: 'denied' });
   if (p.website) return reply_();  // Honeypot field filled in -> a bot, ignore
   if (p.waitlist === '1') return addToWaitlist_(p);
   if (p.act === 'details') {  // An answer from docs/finish.html (the "Finish my order" page)
@@ -112,6 +115,7 @@ function doPost(e) {
 // ---------------------------------------------------------------------------
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.admin) return isAdmin_(p) ? adminRead_(p) : json_({ ok: false, error: 'denied' });
   if (p.act === 'diff') return diffuserPage_(p.id, p.t);
   if (p.status === '1') {  // How many are left? (the page asks when it loads)
     const sold = totalSold_();
@@ -585,6 +589,62 @@ function checkEmailSetup() {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+// ===== Admin access (for trusted tools, with ADMIN_KEY) =====
+// GET  ?admin=KEY[&sheet=Waitlist]          -> all rows as JSON (row numbers included)
+// POST admin=KEY&act=set&updates=[{"row":5,"col":"Building","value":"NH: ..."}]
+//      col can be a header name or a column number. Ticking "Paid?" this way also
+//      sends the payment email, just like ticking the box by hand.
+function isAdmin_(p) {
+  return ADMIN_KEY.length >= 20 && String(p.admin || '') === ADMIN_KEY;
+}
+
+function adminSheet_(p) {
+  const name = p.sheet || SHEET_NAME;
+  return name === SHEET_NAME ? getSheet_() : SpreadsheetApp.getActive().getSheetByName(name);
+}
+
+function adminRead_(p) {
+  const sheet = adminSheet_(p);
+  if (!sheet) return json_({ ok: false, error: 'no such sheet' });
+  const values = sheet.getDataRange().getValues();
+  const tz = Session.getScriptTimeZone();
+  const fmt = v => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss") : v;
+  return json_({ ok: true, sheet: sheet.getName(), headers: values[0],
+                 rows: values.slice(1).map((r, i) => ({ row: i + 2, values: r.map(fmt) })) });
+}
+
+function adminSet_(p) {
+  let updates;
+  try { updates = JSON.parse(p.updates || '[]'); } catch (err) { return json_({ ok: false, error: 'bad updates JSON' }); }
+  const sheet = adminSheet_(p);
+  if (!sheet) return json_({ ok: false, error: 'no such sheet' });
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  const done = [];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    updates.forEach(u => {
+      const c = typeof u.col === 'number' ? u.col : headers.indexOf(String(u.col)) + 1;
+      const r = Number(u.row);
+      if (c < 1 || c > headers.length || !(r >= 2 && r <= sheet.getLastRow())) {
+        done.push({ row: u.row, col: u.col, ok: false, error: 'bad row or column' });
+        return;
+      }
+      const cell = sheet.getRange(r, c);
+      const old = cell.getValue();
+      cell.setValue(u.value);
+      const item = { row: r, col: headers[c - 1], old: old instanceof Date ? String(old) : old, value: u.value, ok: true };
+      if (sheet.getName() === SHEET_NAME && c === COL.paid && u.value === true) {
+        try { item.paidEmailSent = sendPaidEmailForRow_(sheet, r); } catch (err) { item.paidEmailError = String(err); }
+      }
+      done.push(item);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  return json_({ ok: true, done });
+}
+
 function getSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sheet = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
