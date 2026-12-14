@@ -155,7 +155,7 @@ Turning up the gain in software won't make it trigger more easily, because the n
 
 ## Clapper Firmware (Sound Board)
 
-[`alia_clapper/alia_clapper.ino`](alia_clapper/alia_clapper.ino) is a separate firmware for the sound PCB. It has its own light patterns plus sound-reactive ones, and you control it with the BOOT button and claps. Upload it like `alia_blinky.ino` (same board and library setup). The tutorial sketch `alia_blinky.ino` is unchanged.
+[`alia_clapper/alia_clapper.ino`](alia_clapper/alia_clapper.ino) is a separate firmware for the sound PCB. It has its own light patterns plus sound-reactive ones, and you control it with the BOOT button and claps. Upload it like `alia_blinky.ino` (same board and library setup). The sparkly Alia ornaments ship with this firmware. [TUTORIAL.md](TUTORIAL.md) covers both sketches, including how to add your own patterns to this one.
 
 **Controls:**
 
@@ -163,6 +163,8 @@ Turning up the gain in software won't make it trigger more easily, because the n
 |---------|--------|
 | **BOOT button** ("B" on the XIAO) | Switch between NORMAL and SOUND mode (also turns the lights on if they were off) |
 | **Double clap** | Lights off / on (they come back on in the same mode) |
+
+<img src="images/soundmode.jpg" width="320" alt="The B button on the XIAO board, next to the USB connector: push it to go in and out of sound mode">
 
 - The lights always come on at power-up, in NORMAL mode.
 - Single claps and three or more claps are ignored.
@@ -182,8 +184,11 @@ Turning up the gain in software won't make it trigger more easily, because the n
 | SLOW RAINBOW, FAST WHITE, RAINBOW PROPS | SOUND RAINBOW: turning rainbow rings; sound spins them faster |
 | PROP COMETS: counter-rotating comets on each prop | |
 | SPARKLE: random fading twinkles | |
+| CUSTOM: **your** pattern, `customPattern()` | CUSTOM SOUND: **your** sound pattern, `customSoundPattern()` (default: a sound meter that fills each prop) |
 
 In SOUND mode every LED is always lit, and sound changes the whole pattern at once. The overall brightness follows the sound too, dim when quiet and bright when loud.
+
+**Your own patterns:** replace the inside of `customPattern()` or `customSoundPattern()` (CUSTOM PATTERNS SECTION, near the end of the sketch). TUTORIAL.md's sample patterns paste straight into `customPattern()`. Every pattern is one line in the **PATTERN LIST** (name, how long it runs, function, `NORMAL_MODE` or `SOUND_MODE`): add a line to add a pattern, delete or comment out a line to remove one. See [TUTORIAL.md](TUTORIAL.md).
 
 **Serial Monitor (115200)** prints every action and accepts these commands, each followed by Enter:
 

@@ -38,6 +38,7 @@
  *   RAINBOW PROPS- theater-chase rainbow
  *   PROP COMETS  - a comet with a fading tail circles each prop (counter-rotating)
  *   SPARKLE      - random twinkles that fade out
+ *   CUSTOM       - YOUR pattern: edit customPattern() (see TUTORIAL.md)
  *   SOUND mode:
  *   (every LED is always lit; sound changes the WHOLE pattern: brightness,
  *    speed, color and direction)
@@ -48,11 +49,19 @@
  *   SOUND SPARKLE- a flowing color wash with sparkles; sound = more sparkles
  *                  and a burst whenever a new sound starts
  *   SOUND RAINBOW- turning rainbow rings; sound spins them faster
+ *   CUSTOM SOUND - YOUR sound pattern: edit customSoundPattern()
  *   In SOUND mode the overall brightness also follows the sound: dim when
  *   quiet, bright when loud.
  *
- * Each pattern runs for its time in patternMs[], then the next one in the
- * same mode starts.
+ * Each pattern runs for its time in the PATTERN LIST (near the end of the
+ * file), then the next one in the same mode starts.
+ *
+ * ========== MAKE YOUR OWN PATTERN ==========
+ * Easiest: replace the inside of customPattern() or customSoundPattern() in
+ * the CUSTOM PATTERNS SECTION. The sample patterns in TUTORIAL.md paste
+ * straight into customPattern().
+ * To ADD a pattern: write a function, then add one line for it to the
+ * PATTERN LIST. To remove one, delete (or comment out) its line.
  *
  * All patterns are non-blocking: the mic is checked every ~20 ms, so claps
  * are heard whatever is running.
@@ -112,24 +121,16 @@ const unsigned long CLAP_GROUP_MS = 600;       // Max gap between claps in a dou
 Adafruit_NeoPixel strip(LED_COUNT, ledPin, NEO_GRB + NEO_KHZ800);
 uint32_t normColor;             // White used by the flight patterns (same as alia_blinky)
 
-// ===== PATTERN LIST =====
-#define NUM_PATTERNS 12
-const char* patternNames[NUM_PATTERNS] = {
-  "TAKE OFF", "CTOL", "LANDING", "SLOW RAINBOW", "FAST WHITE",
-  "RAINBOW PROPS", "PROP COMETS", "SPARKLE",
-  "SOUND SWIRL", "SOUND COLORS", "SOUND SPARKLE", "SOUND RAINBOW"
+// The pattern list itself is near the end of the file (after the pattern
+// functions), in the PATTERN LIST section.
+#define NORMAL_MODE false
+#define SOUND_MODE true
+struct Pattern {
+  const char* name;     // Printed to the Serial Monitor
+  unsigned long ms;     // How long it runs before the next one starts
+  void (*run)();        // The function that draws it
+  bool sound;           // NORMAL_MODE or SOUND_MODE
 };
-// How long each pattern runs before the next one starts (ms)
-const unsigned long patternMs[NUM_PATTERNS] = {
-  12000, 12000, 18000, 10000, 10000,
-  10000, 10000, 10000,
-  15000, 15000, 15000, 15000
-};
-// Which patterns belong to each mode (first index, how many)
-#define NORMAL_FIRST 0
-#define NORMAL_COUNT 8
-#define SOUND_FIRST 8
-#define SOUND_COUNT 4
 
 // ===== STATE =====
 int currentPattern = 0;
@@ -137,8 +138,9 @@ unsigned long patternStart = 0;
 bool patternStarting = true;    // true on the first frame of a pattern
 bool lightsOn = true;
 bool soundMode = false;         // false = NORMAL patterns, true = SOUND patterns
-int lastNormalPattern = NORMAL_FIRST;  // Where to resume each mode
-int lastSoundPattern = SOUND_FIRST;
+int lastNormalPattern = -1;     // Where to resume each mode (set in setup)
+int lastSoundPattern = -1;
+unsigned long patternTime = 0;  // ms since the current pattern started (patterns can use it)
 unsigned long tailFlashUntil = 0;   // Clap heard
 unsigned long modeFlashUntil = 0;   // Mode changed
 uint32_t modeFlashColor = 0;
@@ -274,6 +276,16 @@ void updateNavLights() {
   digitalWrite(starPin, on);
 }
 
+// Same as alia_blinky.ino, so its sample patterns work here unchanged:
+// lights() or lights(true) = nav lights blink, lights(false) = steady on.
+// (The nav lights are updated once per frame in loop().)
+void lights() {
+  navMode = NAV_BLINK;
+}
+void lights(bool shouldBlink) {
+  navMode = shouldBlink ? NAV_BLINK : NAV_ON;
+}
+
 // LED for ring position pos (any int, wraps) on prop p (0-3), stepping in
 // that prop's spin direction: props 1 & 4 CCW, 2 & 3 CW (same as FLIGHT)
 int propLed(int p, int pos) {
@@ -352,7 +364,8 @@ void drawFlight(int propDelay, int tailDelay) {
 }
 
 // TAKE OFF: 2 s parked on the ground, 5 s spool up, then hover (full speed)
-void takeOffPattern(unsigned long t) {
+void takeOffPattern() {
+  unsigned long t = patternTime;
   int propDelay;
   if (t < 2000)      propDelay = maxPropDelay;
   else if (t < 7000) propDelay = propDelayFor((t - 2000) / 5000.0);
@@ -361,13 +374,15 @@ void takeOffPattern(unsigned long t) {
 }
 
 // CTOL: 5 s spin down from hover to parked with tail speeding up, then cruise
-void ctolPattern(unsigned long t) {
+void ctolPattern() {
+  unsigned long t = patternTime;
   if (t < 5000) drawFlight(propDelayFor(1.0 - t / 5000.0), 50);
   else          drawFlight(maxPropDelay, 30);  // Props parked, tail fast
 }
 
 // LANDING: 5 s spin up, 3 s hold, 5 s spin down (tail slowing), then parked
-void landingPattern(unsigned long t) {
+void landingPattern() {
+  unsigned long t = patternTime;
   if (t < 5000)       drawFlight(propDelayFor(t / 5000.0), 50 + (int)(t * 150 / 13000));
   else if (t < 8000)  drawFlight(minPropDelay, 50 + (int)(t * 150 / 13000));
   else if (t < 13000) drawFlight(propDelayFor(1.0 - (t - 8000) / 5000.0), 50 + (int)(t * 150 / 13000));
@@ -379,13 +394,15 @@ void landingPattern(unsigned long t) {
 // ============================================================================
 
 // SLOW RAINBOW: rainbow across the whole aircraft, ~0.4 turns of the color wheel per second
-void slowRainbowPattern(unsigned long t) {
+void slowRainbowPattern() {
+  unsigned long t = patternTime;
   strip.rainbow((uint16_t)(t * 25));
   navMode = NAV_BLINK;
 }
 
 // FAST WHITE: white sine wave running along the string, one step per 50 ms
-void fastWhitePattern(unsigned long t) {
+void fastWhitePattern() {
+  unsigned long t = patternTime;
   int position = t / 50;
   for (int i = 0; i < LED_COUNT; i++) {
     uint8_t level = (sin(i + position) * 127 + 128);
@@ -395,7 +412,8 @@ void fastWhitePattern(unsigned long t) {
 }
 
 // RAINBOW PROPS: theater-chase rainbow, one frame per 50 ms
-void rainbowPropsPattern(unsigned long t) {
+void rainbowPropsPattern() {
+  unsigned long t = patternTime;
   unsigned long frame = t / 50;
   int b = frame % 3;
   uint16_t firstHue = frame * (65536 / 90);
@@ -408,7 +426,8 @@ void rainbowPropsPattern(unsigned long t) {
 }
 
 // PROP COMETS: a comet with a fading tail circles each prop, one step per 60 ms
-void propCometsPattern(unsigned long t) {
+void propCometsPattern() {
+  unsigned long t = patternTime;
   unsigned long frame = t / 60;
   int head = frame % 9;
   uint16_t hue = frame * 300;  // Colors slowly drift
@@ -425,8 +444,8 @@ void propCometsPattern(unsigned long t) {
 }
 
 // SPARKLE: random twinkles that fade out
-void sparklePattern(unsigned long t, bool start) {
-  if (start) strip.clear();
+void sparklePattern() {
+  if (patternStarting) strip.clear();
   for (int i = 0; i < LED_COUNT; i++) fadePixel(i, 40);
   for (int n = 0; n < 2; n++) {
     if (random(100) < 60) {
@@ -482,10 +501,10 @@ uint8_t soundBrightness() {
 // SOUND SWIRL: each prop ring is a two-tone swirl (a band of color with a
 // brightness wave through it) that keeps turning. Sound speeds it up, and
 // every new sound flips the direction. Colors drift slowly.
-void soundSwirlPattern(bool start) {
+void soundSwirlPattern() {
   static float angle = 0;
   static int dir = 1;
-  if (start) dir = 1;
+  if (patternStarting) dir = 1;
 
   if (soundBeat) dir = -dir;              // New sound: reverse!
   angle += dir * (0.06 + glowLevel * 0.7); // LEDs per frame: calm .. fast
@@ -512,10 +531,10 @@ void soundSwirlPattern(bool start) {
 // SOUND COLORS: the whole aircraft is one color with a gentle shimmer moving
 // through it. Every new sound jumps to a new color (with a quick blend);
 // louder makes the shimmer move faster.
-void soundColorsPattern(bool start) {
+void soundColorsPattern() {
   static float hue = 0, targetHue = 0;
   static float phase = 0;
-  if (start) hue = targetHue = driftHue();
+  if (patternStarting) hue = targetHue = driftHue();
 
   if (soundBeat) targetHue += 16384 + random(32768);  // Jump a quarter to 3/4 of the wheel
   hue += (targetHue - hue) * 0.15;                    // Quick blend to the new color
@@ -535,10 +554,10 @@ void soundColorsPattern(bool start) {
 
 // SOUND SPARKLE: a flowing color wash over the whole aircraft with sparkles
 // twinkling on top. Sound = more sparkles; each new sound throws out a burst.
-void soundSparklePattern(bool start) {
+void soundSparklePattern() {
   static float spark[LED_COUNT];       // Sparkle brightness 0..1, fades each frame
   static uint16_t sparkHue[LED_COUNT];
-  if (start) {
+  if (patternStarting) {
     for (int i = 0; i < LED_COUNT; i++) spark[i] = 0;
   }
 
@@ -570,9 +589,8 @@ void soundSparklePattern(bool start) {
 
 // SOUND RAINBOW: each prop ring (and the tail) shows a full turning rainbow.
 // Sound spins it faster (and the overall brightness rises with it).
-void soundRainbowPattern(bool start) {
+void soundRainbowPattern() {
   static float hue = 0;
-  (void)start;
 
   hue += 120 + glowLevel * 2500;      // Always turning; much faster with sound
   while (hue >= 65536) hue -= 65536;
@@ -591,41 +609,137 @@ void soundRainbowPattern(bool start) {
 }
 
 // ============================================================================
-// ===== PATTERN DISPATCH AND CLAP ACTIONS =====
+// ===== CUSTOM PATTERNS SECTION =====
 // ============================================================================
-void runPattern(int i, unsigned long t, bool start) {
-  switch (i) {
-    case 0: takeOffPattern(t); break;
-    case 1: ctolPattern(t); break;
-    case 2: landingPattern(t); break;
-    case 3: slowRainbowPattern(t); break;
-    case 4: fastWhitePattern(t); break;
-    case 5: rainbowPropsPattern(t); break;
-    case 6: propCometsPattern(t); break;
-    case 7: sparklePattern(t, start); break;
-    case 8: soundSwirlPattern(start); break;
-    case 9: soundColorsPattern(start); break;
-    case 10: soundSparklePattern(start); break;
-    case 11: soundRainbowPattern(start); break;
+//
+// ----- CUSTOM: your editable NORMAL-mode pattern -----
+// Already in the PATTERN LIST below as "CUSTOM" - no other edits needed.
+// Replace the inside of customPattern() with one of the sample patterns from
+// TUTORIAL.md (keep the function name the same) and re-upload.
+//
+// loop() calls your pattern about 45 times a second and shows the LEDs for
+// you after it returns (calling strip.show() yourself is fine too).
+//
+// Default: a simple pixel-by-pixel wipe, the same as alia_blinky's CUSTOM.
+// It fills the whole string one LED at a time in the first color, then
+// starts over in the next color.
+void customPattern() {
+  static int ledIndex = 0;
+  static int colorIndex = 0;
+  static unsigned long lastUpdate = 0;
+
+  // Basic colors to cycle through - EDIT ME!
+  uint32_t colors[] = {
+    strip.Color(brightness, 0, 0),  // Red
+    strip.Color(0, brightness, 0),  // Green
+    strip.Color(0, 0, brightness)   // Blue
+  };
+  int numColors = 3;
+
+  if (millis() - lastUpdate > 30) {
+    strip.setPixelColor(ledIndex, colors[colorIndex]);
+    strip.show();
+    lights();
+
+    ledIndex++;
+    if (ledIndex >= LED_COUNT) {
+      ledIndex = 0;
+      colorIndex = (colorIndex + 1) % numColors;
+      strip.clear();
+    }
+
+    lastUpdate = millis();
   }
+}
+
+// ----- CUSTOM SOUND: your editable SOUND-mode pattern -----
+// Sound values you can use (all updated every frame):
+//   glowLevel   - loudness, 0.0 (quiet) .. 1.0 (loud); jumps up fast, fades smoothly
+//   micLoudness - the same, but raw (jumpier)
+//   soundBeat   - true for one frame when a new sound starts (a word, a beat)
+//   micDetected - true while any sound is heard
+// In SOUND mode the overall brightness already follows the sound (dim when
+// quiet, bright when loud), so use full colors here.
+//
+// Default: a sound meter. Each prop fills up as it gets louder (1 LED when
+// quiet, all 9 when loud), and every new sound jumps to a new color.
+void customSoundPattern() {
+  static uint16_t hue = 0;
+
+  if (soundBeat) hue += 20000;         // New sound: jump to a new color - EDIT ME!
+  int lit = 1 + glowLevel * 8;         // LEDs lit on each prop: 1 (quiet) .. 9 (loud)
+
+  uint32_t bright = strip.gamma32(strip.ColorHSV(hue));           // Full color
+  uint32_t dim = strip.gamma32(strip.ColorHSV(hue, 255, 60));     // Same color, dim
+
+  for (int p = 0; p < 4; p++) {        // 4 props, 9 LEDs each
+    for (int led = 0; led < 9; led++) {
+      strip.setPixelColor(p * 9 + led, led < lit ? bright : dim);
+    }
+  }
+  for (int i = TAIL_START; i <= TAIL_END; i++) {
+    strip.setPixelColor(i, bright);
+  }
+  navMode = NAV_SOUND;  // Nose and wingtip lights come on while there's sound
+}
+
+// ============================================================================
+// ===== PATTERN LIST - EDIT ME =====
+// ============================================================================
+// Every pattern the board shows, in order. Each line is:
+//   { "NAME", how long it runs in ms, its function, NORMAL_MODE or SOUND_MODE },
+// To ADD a pattern: write its function (above), then add a line for it here.
+// To REMOVE a pattern: delete its line, or put // in front of it.
+// The BOOT button switches between the NORMAL_MODE and SOUND_MODE patterns.
+const Pattern patterns[] = {
+  { "TAKE OFF",      12000, takeOffPattern,      NORMAL_MODE },
+  { "CTOL",          12000, ctolPattern,         NORMAL_MODE },
+  { "LANDING",       18000, landingPattern,      NORMAL_MODE },
+  { "SLOW RAINBOW",  10000, slowRainbowPattern,  NORMAL_MODE },
+  { "FAST WHITE",    10000, fastWhitePattern,    NORMAL_MODE },
+  { "RAINBOW PROPS", 10000, rainbowPropsPattern, NORMAL_MODE },
+  { "PROP COMETS",   10000, propCometsPattern,   NORMAL_MODE },
+  { "SPARKLE",       10000, sparklePattern,      NORMAL_MODE },
+  { "CUSTOM",        10000, customPattern,       NORMAL_MODE },
+
+  { "SOUND SWIRL",   15000, soundSwirlPattern,   SOUND_MODE },
+  { "SOUND COLORS",  15000, soundColorsPattern,  SOUND_MODE },
+  { "SOUND SPARKLE", 15000, soundSparklePattern, SOUND_MODE },
+  { "SOUND RAINBOW", 15000, soundRainbowPattern, SOUND_MODE },
+  { "CUSTOM SOUND",  15000, customSoundPattern,  SOUND_MODE },
+};
+const int NUM_PATTERNS = sizeof(patterns) / sizeof(patterns[0]);  // Counted for you
+
+// ============================================================================
+// ===== PATTERN SWITCHING AND CLAP ACTIONS =====
+// ============================================================================
+
+// The next pattern after number i that belongs to the given mode, wrapping
+// around the list (i = -1 finds the first one). -1 if the mode has none.
+int nextInMode(int i, bool sound) {
+  for (int k = 1; k <= NUM_PATTERNS; k++) {
+    int j = (i + k) % NUM_PATTERNS;
+    if (j < 0) j += NUM_PATTERNS;
+    if (patterns[j].sound == sound) return j;
+  }
+  return -1;
 }
 
 void startPattern(int i) {
   currentPattern = i;
-  if (i >= SOUND_FIRST) lastSoundPattern = i;
+  if (patterns[i].sound) lastSoundPattern = i;
   else lastNormalPattern = i;
   patternStart = millis();
   patternStarting = true;
   micRelearn(500);
   Serial.print("-> pattern: ");
-  Serial.println(patternNames[i]);
+  Serial.println(patterns[i].name);
 }
 
 // Next pattern, wrapping around within the current mode's patterns
 void nextPattern() {
-  int first = soundMode ? SOUND_FIRST : NORMAL_FIRST;
-  int count = soundMode ? SOUND_COUNT : NORMAL_COUNT;
-  startPattern(first + (currentPattern - first + 1) % count);
+  int next = nextInMode(currentPattern, soundMode);
+  if (next >= 0) startPattern(next);
 }
 
 // Turn the lights on in NORMAL (sound = false) or SOUND (sound = true) mode,
@@ -636,7 +750,9 @@ void lightsOnInMode(bool sound) {
   modeFlashColor = sound ? strip.Color(0, 0, 255) : strip.Color(0, 255, 0);
   modeFlashUntil = millis() + 600;
   Serial.println(sound ? "-> SOUND mode (reacts to talking, music...)" : "-> NORMAL mode");
-  startPattern(sound ? lastSoundPattern : lastNormalPattern);
+  int p = sound ? lastSoundPattern : lastNormalPattern;
+  if (p < 0) p = 0;              // This mode has no patterns: show the first one
+  startPattern(p);
 }
 
 void lightsOff() {
@@ -703,8 +819,10 @@ void setup() {
   Serial.println("  (type 2 = fake double clap, b = fake button, + / - = sensitivity,");
   Serial.println("   v = live mic levels)");
   Serial.println("========================================");
+  lastNormalPattern = nextInMode(-1, NORMAL_MODE);
+  lastSoundPattern = nextInMode(-1, SOUND_MODE);
   Serial.println("-> NORMAL mode");
-  startPattern(NORMAL_FIRST);
+  startPattern(lastNormalPattern >= 0 ? lastNormalPattern : 0);
 }
 
 void loop() {
@@ -780,26 +898,36 @@ void loop() {
   }
 
   // 3. Move on when the pattern's time is up
-  if (lightsOn && millis() - patternStart >= patternMs[currentPattern]) {
+  if (lightsOn && millis() - patternStart >= patterns[currentPattern].ms) {
     nextPattern();
   }
 
   // 4. Draw (SOUND mode: overall brightness follows the sound)
   if (lightsOn) {
     strip.setBrightness(soundMode ? soundBrightness() : brightness);
-    runPattern(currentPattern, millis() - patternStart, patternStarting);
+    patternTime = millis() - patternStart;
+    patterns[currentPattern].run();
     patternStarting = false;
+  } else {
+    strip.clear();
+    navMode = NAV_OFF;
+  }
+
+  // Flashes are drawn on top for this frame only. The pattern's own colors
+  // are put back after show(), so a pattern that doesn't redraw every LED
+  // every frame isn't left with a white tail or green props.
+  static uint8_t saved[LED_COUNT * 3];
+  memcpy(saved, strip.getPixels(), sizeof(saved));
+  if (lightsOn) {
 
     if ((long)(modeFlashUntil - millis()) > 0) {  // Mode change: flash the props
       for (int i = 0; i < TAIL_START; i++) strip.setPixelColor(i, modeFlashColor);
     }
-  } else {
-    strip.clear();
-    navMode = NAV_OFF;
   }
   if ((long)(tailFlashUntil - millis()) > 0) {    // Clap heard: flash the tail
     for (int i = TAIL_START; i <= TAIL_END; i++) strip.setPixelColor(i, strip.Color(255, 255, 255));
   }
   strip.show();
+  memcpy(strip.getPixels(), saved, sizeof(saved));
   updateNavLights();
 }

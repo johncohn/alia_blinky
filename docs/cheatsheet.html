@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your Sparkly Alia - Cheat Sheet</title>
+<!-- One printable US Letter page. Personalize with URL parameters (all optional):
+       name=Dorothy                 first name for "Thank you, Dorothy!"
+       full=Dorothy Wright          name on the order box
+       qty=2&diff=1                 how many Alias, and how many of them with diffusers
+       to=KIM: Kimball Health Clinic   delivery building, or
+       mail=5 Main St, Town, VT     mailing address (mail=1 if the address isn't known)
+       email=me@example.com         adds an email address to the help box (kept out of the public page)
+     Without qty, the order box is hidden.
+     Print: Cmd+P, Letter, margins None, Background graphics ON. -->
+<style>
+  @font-face { font-family: "Fredoka"; font-weight: 300 700; src: url("fonts/fredoka-latin.woff2") format("woff2"); }
+  @page { size: letter; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; color: #2a1838; font: 14.5px/1.38 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { position: relative; width: 8.5in; height: 11in; padding: 0.4in 0.55in; overflow: hidden;
+    display: flex; flex-direction: column; gap: 10px; }
+  @media screen { body { background: #ece6f1; } .page { margin: 20px auto; background: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.15); } }
+  .page::before, .page::after { content: ""; position: absolute; border-radius: 50%; filter: blur(70px); opacity: .28; z-index: 0; }
+  .page::before { width: 360px; height: 360px; background: #ff9fb6; top: -170px; right: -130px; }
+  .page::after  { width: 360px; height: 360px; background: #9fd6ff; bottom: -190px; left: -150px; }
+  .page > * { position: relative; z-index: 1; }
+  h1 { font: 700 40px/1.05 "Fredoka", sans-serif; }
+  h1 .a { color: #f0a400; } h1 .b { color: #ff5f86; } h1 .c { color: #3aa7e8; }
+  h2 { font: 600 20px/1.1 "Fredoka", sans-serif; margin-bottom: 5px; }
+  .intro { font-size: 15.5px; }
+  .foot { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; margin-top: auto; }
+  .warn { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border: 3px solid #d62828; border-radius: 12px;
+    background: #fff4d6; font-size: 14.5px; }
+  .warn .icon { font-size: 34px; line-height: 1; }
+  .warn b.big { color: #d62828; font-size: 16px; }
+  .steps { display: flex; gap: 10px; }
+  .steps div { flex: 1; padding: 9px 11px; border-radius: 12px; background: #f6f1fa; border: 1px solid #e6dcef; }
+  .steps b.n { display: inline-block; width: 24px; height: 24px; border-radius: 50%; background: #2a1838; color: #fff;
+    text-align: center; font: 700 15px/24px "Fredoka", sans-serif; margin-right: 6px; }
+  .modes { display: grid; grid-template-columns: 1fr 2.75in; gap: 16px; align-items: stretch; }
+  .modes-list { display: flex; flex-direction: column; gap: 8px; }
+  .mode { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 6px 12px; border-radius: 12px;
+    background: #f6f1fa; border: 1px solid #e6dcef; }
+  .mode .tag { align-self: flex-start; margin-bottom: 3px; }
+  .tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-weight: 600; font-size: 13px; color: #fff; margin-right: 4px; }
+  .tag.n { background: #3a9a52; } .tag.s { background: #2f6fd6; } .tag.c { background: #8a4fc4; } .tag.b { background: #2a1838; }
+  .photo { position: relative; width: 2.75in; border-radius: 14px; overflow: hidden; box-shadow: 0 5px 16px rgba(42,24,56,.25); }
+  .photo img { display: block; width: 100%; }
+  .cap { font-size: 12.5px; text-align: center; margin-top: 5px; color: #6b5878; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .box { display: flex; gap: 12px; align-items: center; padding: 9px 12px; border-radius: 14px; border: 2px solid #e6dcef; background: #fff; }
+  .box img { width: 84px; height: 84px; image-rendering: pixelated; flex: none; }
+  .url { font-weight: 600; color: #2f6fd6; }
+  .help { padding: 11px 14px; border-radius: 14px; background: linear-gradient(100deg, #ffe3ea, #fff1cf); border: 2px solid #f6c35a; font-size: 15px; }
+  .order { display: none; padding: 8px 14px; border-radius: 12px; background: #2a1838; color: #fff; font-size: 14.5px; }
+  .order.on { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+  .order b { color: #ffd166; font-weight: 600; margin-right: 5px; }
+  .sign { font: 600 18px "Fredoka", sans-serif; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Thank you<span id="name"></span>! <span class="a">✦</span><span class="b">✦</span><span class="c">✦</span></h1>
+
+  <div class="order" id="order">
+    <div><b>Order for</b><span id="o-name"></span></div>
+    <div><b>You get</b><span id="o-what"></span></div>
+    <div><b id="o-tolabel">Delivered to</b><span id="o-to"></span></div>
+  </div>
+
+  <p class="intro">Thanks for getting <span id="what">a <b>sparkly Alia</b></span>, and for helping <b>Feeding Champlain Valley</b> (every dollar matched!).
+  It's a little Beta ALIA on a <b>custom printed circuit board</b>: 41 color LEDs, nav lights, a microphone,
+  and a tiny computer running open-source code that you can change.</p>
+
+  <div>
+    <h2>Light it up</h2>
+    <div class="steps">
+      <div><b class="n">1</b>Plug the <b>USB-C</b> end of the cord into the Alia.</div>
+      <div><b class="n">2</b>Plug the other end into a <b>USB wall charger</b>.</div>
+      <div><b class="n">3</b>Plug the charger into the wall. The light show starts!</div>
+    </div>
+  </div>
+
+  <h2 style="margin-bottom:-4px">Two modes</h2>
+  <div class="modes">
+    <div class="modes-list">
+      <div class="mode"><span class="tag n">Light show (starts here)</span>Takeoff, flight and landing, plus rainbows, comets and sparkles.</div>
+      <div class="mode"><span class="tag s">Sound mode</span>Reacts to talking and music: brighter and faster when it's loud, new colors with each new sound.</div>
+      <div class="mode"><span class="tag b">Switch modes</span><span><b>Press the B button</b> (see photo). The props flash <b style="color:#2f6fd6">blue</b> going into sound mode
+        and <b style="color:#3a9a52">green</b> coming back.</span></div>
+      <div class="mode"><span class="tag c">Clapper</span><span><b>Clap twice</b> to turn the lights off; clap twice again to turn them back on.
+        The tail flashes white when it hears a clap.</span></div>
+    </div>
+    <div>
+      <div class="photo"><img src="soundmode.jpg" alt="The B button on the Alia's small computer board"></div>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="box"><img src="qr-repo.png" alt="QR code for the GitHub repository">
+      <div><h2>Make it your own</h2>The circuit board design, the code and a step-by-step tutorial are all open source:
+        <div class="url">github.com/johncohn/alia_blinky</div>Try writing your own light pattern!</div></div>
+    <div class="box"><img src="qr-hackclub.png" alt="QR code for hardware.hackclub.com">
+      <div><h2>Design your own boards</h2><span class="url">hardware.hackclub.com</span>: a project a few of us started at
+        Hack Club that has helped more than 11,000 teens around the world learn circuit board design.</div></div>
+  </div>
+
+  <div class="foot">
+  <div class="help"><b>Questions, problems or suggestions?</b> Want help getting started with your own code?
+    I'd love to hear from you: <span id="contact">message me on Slack (<b>John Cohn</b>), or open an issue on GitHub.</span>
+    <div class="sign" style="margin-top:1.2em">Enjoy!</div></div>
+  <div class="warn"><span class="icon">⚠️</span>
+    <div><b class="big">CAUTION: Not a toy.<br>Not for small children.</b> Small parts can be a choking hazard.
+    Please keep the board and its cord away from small kids and pets.</div></div>
+  </div>
+
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const get = k => (q.get(k) || '').trim();
+  const set = (id, text) => { document.getElementById(id).textContent = text; };
+  if (get('name')) set('name', ', ' + get('name'));
+  if (get('email')) {
+    const c = document.getElementById('contact');
+    c.textContent = '';
+    c.append('email me at ');
+    const b1 = document.createElement('b'); b1.textContent = get('email'); c.append(b1);
+    c.append(' or message me on Slack (');
+    const b2 = document.createElement('b'); b2.textContent = 'John Cohn'; c.append(b2);
+    c.append(').');
+  }
+
+  const qty = parseInt(get('qty'), 10);
+  if (qty > 0) {
+    const diff = Math.min(qty, Math.max(0, parseInt(get('diff'), 10) || 0));
+    let what = qty === 1 ? '1 sparkly Alia' : qty + ' sparkly Alias';
+    if (qty === 1) what += diff ? ', with a diffuser' : ', no diffuser';
+    else if (diff === qty) what += qty === 2 ? ', both with diffusers' : ', all with diffusers';
+    else if (diff === 0) what += ', no diffusers';
+    else what += ': ' + diff + ' with ' + (diff === 1 ? 'a diffuser' : 'diffusers') + ', ' + (qty - diff) + ' without';
+    set('o-what', what);
+    if (qty > 1) document.getElementById('what').innerHTML = 'your <b>sparkly Alias</b>';
+    set('o-name', get('full') || get('name'));
+    if (get('mail')) {
+      set('o-tolabel', 'Mailed to');
+      set('o-to', get('mail') === '1' ? 'you (by mail)' : get('mail'));
+    } else {
+      const to = get('to');                       // "KIM: Kimball Health Clinic" -> "Kimball Health Clinic (KIM)"
+      const i = to.indexOf(': ');
+      set('o-to', i > 0 ? to.slice(i + 2) + ' (' + to.slice(0, i) + ')' : to);
+    }
+    document.getElementById('order').classList.add('on');
+  }
+</script>
+</body>
+</html>
