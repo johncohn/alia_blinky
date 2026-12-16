@@ -78,9 +78,21 @@
 #define SOUND_MIN_BRIGHTNESS 15
 #define SOUND_MAX_BRIGHTNESS 110
 
-// Clap detection (see alia_mic_test.ino for the detector; tune it there)
+// Clap detection. A clap is a short, sharp sound out of quiet. Talking,
+// laughing and music are loud for longer and come in bursts, so:
+//  1. it must jump well above the noise floor AND the last ~100 ms,
+//  2. it must be over (back under CLAP_DECAY x its peak) within
+//     CLAP_MAX_FRAMES frames (~20 ms each); anything longer counts as noise,
+//  3. a double clap is thrown away if there was other loud sound from
+//     CLAP_QUIET_MS before the first clap until the group ends,
+//  4. the two claps must be about equally loud (within CLAP_MATCH x).
+// The Serial Monitor prints every "clap?" with its numbers, to tune these.
 const float CLAP_RATIO = 5.0;          // A clap's raw level must exceed noise floor x this ...
-const float CLAP_JUMP = 2.0;           // ... AND the recent average x this (ignores steady talk/music)
+const float CLAP_JUMP = 3.0;           // ... AND the recent average x this
+const int CLAP_MAX_FRAMES = 3;         // A clap is over within this many frames
+const float CLAP_DECAY = 0.4;          // "Over" = back under this x the clap's peak
+const unsigned long CLAP_QUIET_MS = 500;       // No other loud sound this long before the claps
+const float CLAP_MATCH = 4.0;          // Louder clap at most this x the quieter one
 const unsigned long CLAP_REFRACTORY_MS = 150;  // Ignore echoes right after a clap
 const unsigned long CLAP_GROUP_MS = 600;       // Max gap between claps in a double/triple clap
 
@@ -186,6 +198,8 @@ float micSta = 0, micLta = 0;
 bool micDetected = false;
 float micLoudness = 0;               // 0.0 (at threshold or below) .. 1.0 (very loud)
 bool micClap = false;                // true for exactly one frame per clap
+float micClapPeak = 0;               // that clap's peak level
+unsigned long micNoiseTime = 0;      // last time loud, non-clap sound was heard
 bool micPrimed = false;
 unsigned long micLearnUntil = 0;
 
@@ -222,19 +236,45 @@ void micUpdate() {
   }
   bool learning = (long)(millis() - micLearnUntil) < 0;
 
-  // Clap = sharp jump above both the floor and the recent average.
-  // Checked before sta absorbs this window.
+  // Clap = sharp jump above both the floor and the recent average that is
+  // over within a few frames. Checked before sta absorbs this window.
   static unsigned long lastClap = 0;
   static bool clapArmed = true;      // Level must drop back between claps
+  static int candFrames = 0;         // > 0 while a possible clap is ringing
+  static float candPeak = 0;
   float clapLevel = micLta * CLAP_RATIO + MIC_MIN_MARGIN;
+  bool loud = !learning && level > clapLevel;
   micClap = false;
-  if (!learning && clapArmed && level > clapLevel && level > micSta * CLAP_JUMP &&
-      millis() - lastClap > CLAP_REFRACTORY_MS) {
-    micClap = true;
+  if (candFrames > 0) {
+    if (level > candPeak * CLAP_DECAY) {          // Still loud
+      if (level > candPeak) candPeak = level;
+      if (++candFrames > CLAP_MAX_FRAMES) {       // Too long for a clap
+        candFrames = 0;
+        micNoiseTime = millis();
+        Serial.print("clap? x");
+        Serial.print(candPeak / (micLta + 0.01), 1);
+        Serial.println(" but too long -> noise (talking?)");
+      }
+    } else {                                      // Short and sharp: a clap
+      micClap = true;
+      micClapPeak = candPeak;
+      Serial.print("clap? x");
+      Serial.print(candPeak / (micLta + 0.01), 1);
+      Serial.print(", ");
+      Serial.print(candFrames);
+      Serial.println(" frame(s) -> clap");
+      candFrames = 0;
+    }
+  } else if (loud && clapArmed && level > micSta * CLAP_JUMP &&
+             millis() - lastClap > CLAP_REFRACTORY_MS) {
+    candFrames = 1;                               // Might be a clap
+    candPeak = level;
     lastClap = millis();
     clapArmed = false;
+  } else if (loud && millis() - lastClap > CLAP_REFRACTORY_MS + 100) {
+    micNoiseTime = millis();                      // Loud, but not sudden
   }
-  if (level < clapLevel * 0.5) clapArmed = true;
+  if (candFrames == 0 && level < clapLevel * 0.5) clapArmed = true;
 
   micSta += micAlpha(MIC_STA_MS) * (level - micSta);
   float ltaTime = learning ? MIC_LEARN_LTA_MS : (micDetected ? MIC_LTA_TRIGGERED_MS : MIC_LTA_MS);
@@ -830,16 +870,30 @@ void loop() {
   micUpdate();
   updateSoundFeatures();
 
-  // 2. Count claps; act once the group is finished
+  // 2. Count claps; act once the group is finished, unless there was
+  //    other loud sound (talking) around it or the claps didn't match
   static int clapCount = 0;
-  static unsigned long lastClapTime = 0;
+  static unsigned long firstClapTime = 0, lastClapTime = 0;
+  static float minPeak = 0, maxPeak = 0;
   if (micClap) {
+    if (clapCount == 0) {
+      firstClapTime = millis();
+      minPeak = maxPeak = micClapPeak;
+    }
     clapCount++;
     lastClapTime = millis();
+    if (micClapPeak < minPeak) minPeak = micClapPeak;
+    if (micClapPeak > maxPeak) maxPeak = micClapPeak;
     tailFlashUntil = millis() + 120;
   }
   if (clapCount > 0 && millis() - lastClapTime > CLAP_GROUP_MS) {
-    handleClaps(clapCount);
+    if ((long)(micNoiseTime - (firstClapTime - CLAP_QUIET_MS)) > 0) {
+      Serial.println("-> claps ignored: other loud sound around them (talking?)");
+    } else if (maxPeak > minPeak * CLAP_MATCH) {
+      Serial.println("-> claps ignored: one much louder than the other");
+    } else {
+      handleClaps(clapCount);
+    }
     clapCount = 0;
   }
 

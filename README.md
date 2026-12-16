@@ -200,8 +200,9 @@ In SOUND mode every LED is always lit, and sound changes the whole pattern at on
 | `b` | Fake a BOOT button press |
 
 **Tuning** (settings near the top of the sketch):
-- **Claps missed:** lower `CLAP_RATIO`.
-- **Music or talking counts as claps:** raise `CLAP_RATIO` or `CLAP_JUMP`.
+- The Serial Monitor prints a `clap?` line for every sharp sound, with how loud it was (x the noise floor) and whether it counted as a clap or as noise.
+- **Claps missed:** lower `CLAP_RATIO`. If they print "too long", raise `CLAP_MAX_FRAMES` (echoey rooms).
+- **Talking or music counts as claps:** raise `CLAP_RATIO` or `CLAP_JUMP`, or lower `CLAP_MAX_FRAMES`. A double clap is already ignored if there was other loud sound within `CLAP_QUIET_MS` of it.
 - **Effects too weak or too strong:** change `loudFullRatio`, or use `+` / `-` live.
 - **Resets during loud moments, or on USB-A power:** lower `SOUND_MAX_BRIGHTNESS`.
 
