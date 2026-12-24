@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update your sparkly Alia</title>
+<!-- One-click firmware update for the sparkly Alia (XIAO RP2040), in Chrome or Edge.
+     1. Web Serial: open the board at 1200 baud -> it restarts into its USB bootloader (RPI-RP2 drive).
+     2. File System Access: the user picks the RPI-RP2 drive, the page writes alia_clapper.uf2 onto it.
+     Nothing is downloaded or installed. To ship new firmware, replace docs/alia_clapper.uf2
+     (updater/build.sh makes it) and bump FIRMWARE_VERSION below. -->
+<style>
+  @font-face { font-family: "Fredoka"; font-weight: 300 700; src: url("fonts/fredoka-latin.woff2") format("woff2"); }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2a1838; background: #faf6ff; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font: 700 34px/1.1 "Fredoka", sans-serif; margin-bottom: 6px; }
+  h1 .a { color: #f0a400; } h1 .b { color: #ff5f86; } h1 .c { color: #3aa7e8; }
+  .sub { color: #6b5a7a; margin-bottom: 22px; }
+  .card { background: #fff; border: 1px solid #e6dcf2; border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+  .card.off { opacity: .45; }
+  .card.done { border-color: #4caf50; }
+  h2 { font: 600 20px/1.2 "Fredoka", sans-serif; margin-bottom: 6px; display: flex; gap: 10px; align-items: center; }
+  .n { display: inline-block; width: 28px; height: 28px; border-radius: 50%; background: #2a1838; color: #fff;
+       text-align: center; font: 700 16px/28px "Fredoka", sans-serif; flex: none; }
+  .done .n { background: #4caf50; }
+  button { font: 600 18px "Fredoka", sans-serif; background: #7b3fe4; color: #fff; border: 0; border-radius: 10px;
+           padding: 11px 22px; margin-top: 10px; cursor: pointer; }
+  button.go { font-size: 24px; padding: 16px 34px; display: block; width: 100%; }
+  button.go.next { background: #e65100; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.03); } }
+  .what { margin-top: 14px; font-size: 15.5px; background: #f5effc; border-radius: 10px; padding: 10px 14px; }
+  .what ol { margin-top: 4px; }
+  button:disabled { background: #bbb; cursor: default; }
+  .link { background: none; color: #7b3fe4; padding: 0; font: inherit; font-size: 15px; text-decoration: underline; margin-top: 8px; }
+  .msg { margin-top: 10px; font-size: 15.5px; }
+  .msg.err { color: #c62828; }
+  .msg.ok { color: #2e7d32; font-weight: 600; }
+  .big { font: 600 24px "Fredoka", sans-serif; color: #2e7d32; }
+  .warn { background: #fff4d6; border: 1px solid #f0c040; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
+  .small { font-size: 14px; color: #6b5a7a; }
+  .small a { color: #7b3fe4; }
+  ol { padding-left: 22px; }
+  progress { width: 100%; height: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Update your sparkly Alia <span class="a">✦</span><span class="b">✦</span><span class="c">✦</span></h1>
+  <p class="sub">Puts the latest light show software on your Alia. It takes about a minute, and nothing is installed on your computer.</p>
+
+  <div class="warn" id="nobrowser" hidden>
+    <b>This page needs Chrome or Microsoft Edge</b> on a Windows, Mac or Chromebook computer.
+    Please open this same link in one of those.
+  </div>
+
+  <div class="card" id="card">
+    <p>Plug your Alia into this computer with its USB cable, then click:</p>
+    <button id="go" class="go">Update my Alia</button>
+    <p class="msg" id="msg"></p>
+    <progress id="prog" max="1" value="0" hidden></progress>
+    <div class="what">
+      <b>Two little boxes will pop up:</b>
+      <ol>
+        <li>Choose <b>XIAO RP2040</b> and click <b>Connect</b>.</li>
+        <li>Choose <b>RPI-RP2</b> and click <b>Select</b>. If Chrome asks to let the site edit files, click <b>Edit files</b>.</li>
+      </ol>
+    </div>
+    <button class="link" id="skip">My Alia already shows up as an RPI-RP2 drive</button>
+  </div>
+
+  <p class="small" style="margin-top:18px">
+    <b>Didn't work?</b> You can also do it by hand: hold the small <b>B</b> button on the Alia's chip board,
+    tap <b>R</b>, let go of B, then drag <a href="alia_clapper.uf2" download>this file</a> onto the RPI-RP2 drive.
+    Questions? Message <b>John Cohn</b> on Slack.
+  </p>
+  <p class="small" id="ver"></p>
+</main>
+
+<script>
+const FIRMWARE_URL = 'alia_clapper.uf2';
+const FIRMWARE_VERSION = 'clapper 55af959 (talking no longer counts as a clap)';
+const PI_VID = 0x2E8A;   // Raspberry Pi RP2040 boards (the XIAO RP2040 uses this)
+
+const $ = id => document.getElementById(id);
+const say = (id, text, cls) => { const m = $(id); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); };
+$('ver').textContent = 'Software version: ' + FIRMWARE_VERSION;
+
+const supported = 'serial' in navigator && 'showDirectoryPicker' in window;
+if (!supported) {
+  $('nobrowser').hidden = false;
+  $('go').disabled = true;
+  $('skip').disabled = true;
+}
+
+// Start downloading the firmware right away
+const firmware = fetch(FIRMWARE_URL, { cache: 'no-store' }).then(r => {
+  if (!r.ok) throw new Error('could not load the update file (' + r.status + ')');
+  return r.arrayBuffer();
+});
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const btn = $('go');
+let stage = 'connect';   // connect -> drive -> done
+
+function setButton(text, next) {
+  btn.textContent = text;
+  btn.classList.toggle('next', !!next);
+  btn.disabled = false;
+}
+
+// Opening the port at 1200 baud makes the board restart into its bootloader
+async function restartIntoUpdateMode() {
+  let port;
+  try {
+    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: PI_VID }] });
+  } catch (e) {
+    say('msg', "No Alia was chosen. Check that it's plugged in (some USB cables only charge and can't carry data), then click the button again.", 'err');
+    return false;
+  }
+  try {
+    await port.open({ baudRate: 1200 });
+    try { await port.setSignals({ dataTerminalReady: false }); } catch (e) {}
+    await sleep(100);
+    await port.close();
+  } catch (e) { /* the board often drops off USB while closing: that's the restart we want */ }
+  return true;
+}
+
+async function pickDriveAndWrite() {
+  let dir;
+  try {
+    dir = await window.showDirectoryPicker({ id: 'rpi-rp2', mode: 'readwrite' });
+  } catch (e) {
+    if (e.name === 'AbortError') say('msg', 'No drive was chosen. Click the button and pick RPI-RP2.', 'err');
+    else if (e.name === 'SecurityError' || e.name === 'NotAllowedError') say('msg', '');
+    else say('msg', "That drive couldn't be opened (" + e.message + '). Try the "do it by hand" steps below.', 'err');
+    setButton('Last step: click here and pick RPI-RP2', true);
+    return;
+  }
+  try {
+    const info = await (await (await dir.getFileHandle('INFO_UF2.TXT')).getFile()).text();
+    if (!/RP2/.test(info)) throw new Error();
+  } catch (e) {
+    say('msg', "That isn't the RPI-RP2 drive. Click the button and pick the drive called RPI-RP2.", 'err');
+    setButton('Last step: click here and pick RPI-RP2', true);
+    return;
+  }
+  let data;
+  try { data = await firmware; }
+  catch (e) { say('msg', 'Sorry, ' + e.message + '. Check your internet connection and reload the page.', 'err'); return; }
+
+  btn.disabled = true;
+  btn.classList.remove('next');
+  btn.textContent = 'Updating...';
+  $('prog').hidden = false;
+  say('msg', 'Copying the new software onto your Alia...');
+  let written = 0;
+  try {
+    const w = await (await dir.getFileHandle('NEW.UF2', { create: true })).createWritable();
+    const CHUNK = 16 * 1024;
+    for (let i = 0; i < data.byteLength; i += CHUNK) {
+      await w.write(new Uint8Array(data, i, Math.min(CHUNK, data.byteLength - i)));
+      written = Math.min(data.byteLength, i + CHUNK);
+      $('prog').value = written / data.byteLength;
+    }
+    try { await w.close(); } catch (e) { /* the board restarts as soon as it has the whole file */ }
+  } catch (e) {
+    if (written < data.byteLength) {
+      say('msg', 'The copy stopped part way (' + e.message + '). Unplug the Alia, plug it back in, reload this page and try again.', 'err');
+      setButton('Try again', false);
+      stage = 'connect';
+      return;
+    }
+  }
+  stage = 'done';
+  $('prog').hidden = true;
+  $('card').classList.add('done');
+  btn.hidden = true;
+  $('skip').hidden = true;
+  document.querySelector('.what').hidden = true;
+  $('msg').className = 'msg';
+  $('msg').innerHTML = '<span class="big">All done! 🎉</span><br>Your Alia restarts by itself in a few seconds with the new software. You can close this page.';
+}
+
+btn.onclick = async () => {
+  say('msg', '');
+  if (stage === 'connect') {
+    btn.disabled = true;
+    if (!(await restartIntoUpdateMode())) { btn.disabled = false; return; }
+    stage = 'drive';
+    btn.textContent = 'Restarting your Alia...';
+    say('msg', 'Your Alia is switching into update mode (a few seconds)...');
+    await sleep(3000);
+    say('msg', 'Now pick RPI-RP2 in the box that pops up.');
+    await pickDriveAndWrite();          // Chrome may want one more click for this box
+  } else if (stage === 'drive') {
+    await pickDriveAndWrite();
+  }
+};
+
+$('skip').onclick = () => {
+  stage = 'drive';
+  say('msg', '');
+  setButton('Click here and pick RPI-RP2', true);
+};
+</script>
+</body>
+</html>

@@ -150,6 +150,7 @@
       const to = get('to');                       // "KIM: Kimball Health Clinic" -> "Kimball Health Clinic (KIM)"
       const i = to.indexOf(': ');
       set('o-to', i > 0 ? to.slice(i + 2) + ' (' + to.slice(0, i) + ')' : to);
+      if (!to) document.getElementById('o-to').parentElement.style.display = 'none';  // hand-delivered
     }
     document.getElementById('order').classList.add('on');
   }
