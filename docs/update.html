@@ -62,7 +62,7 @@
     <div class="what">
       <b>Two little boxes will pop up:</b>
       <ol>
-        <li>Choose your Alia and click <b>Connect</b>. It's called <b>XIAO RP2040</b> on a Mac, or <b>USB Serial Device (COM…)</b> on Windows.</li>
+        <li>Choose your Alia and click <b>Connect</b>. It may be called <b>XIAO RP2040</b>, <b>QT Py RP2040</b>, <b>Pico</b> or <b>USB Serial Device (COM…)</b>.</li>
         <li>Choose <b>RPI-RP2</b> and click <b>Select</b>. If Chrome asks to let the site edit files, click <b>Edit files</b>.</li>
       </ol>
     </div>
@@ -80,7 +80,8 @@
 <script>
 const FIRMWARE_URL = 'alia_clapper.uf2';
 const FIRMWARE_VERSION = 'clapper 55af959 (talking no longer counts as a clap)';
-const PI_VID = 0x2E8A;   // Raspberry Pi RP2040 boards (the XIAO RP2040 uses this)
+// USB vendor IDs used by RP2040 boards: Raspberry Pi, Adafruit (QT Py), Seeed (XIAO)
+const RP2040_VIDS = [0x2E8A, 0x239A, 0x2886];
 
 const $ = id => document.getElementById(id);
 const say = (id, text, cls) => { const m = $(id); m.textContent = text; m.className = 'msg' + (cls ? ' ' + cls : ''); };
@@ -121,7 +122,7 @@ async function restartIntoUpdateMode() {
     return false;
   }
   const info = port.getInfo();
-  if (info.usbVendorId !== undefined && info.usbVendorId !== PI_VID) {
+  if (info.usbVendorId !== undefined && !RP2040_VIDS.includes(info.usbVendorId)) {
     say('msg', "That one doesn't look like an Alia. Click the button again and pick the other device.", 'err');
     return false;
   }
