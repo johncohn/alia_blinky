@@ -114,9 +114,8 @@ function setButton(text, next) {
 async function restartIntoUpdateMode() {
   let port;
   try {
-    // No filter: on Windows the USB vendor ID doesn't always reach the browser,
-    // and a filtered list then shows "No compatible devices found"
-    port = await navigator.serial.requestPort();
+    // Only list RP2040 boards, so Bluetooth headsets etc. don't show up
+    port = await navigator.serial.requestPort({ filters: RP2040_VIDS.map(v => ({ usbVendorId: v })) });
   } catch (e) {
     say('msg', "No Alia was chosen. Check that it's plugged in (some USB cables only charge and can't carry data), then click the button again.", 'err');
     return false;
