@@ -12,6 +12,7 @@
 <style>
   @font-face { font-family: "Fredoka"; font-weight: 300 700; src: url("fonts/fredoka-latin.woff2") format("woff2"); }
   * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
   body { font: 17px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2a1838; background: #faf6ff; }
   main { max-width: 640px; margin: 0 auto; padding: 28px 20px 60px; }
   h1 { font: 700 34px/1.1 "Fredoka", sans-serif; margin-bottom: 6px; }
@@ -29,8 +30,10 @@
   button.go { font-size: 24px; padding: 16px 34px; display: block; width: 100%; }
   button.go.next { background: #e65100; animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { transform: scale(1.03); } }
-  .what { margin-top: 14px; font-size: 15.5px; background: #f5effc; border-radius: 10px; padding: 10px 14px; }
-  .what ol { margin-top: 4px; }
+  .what { margin-top: 16px; background: #f5effc; border-radius: 12px; padding: 12px 14px 14px; }
+  .what .step { font: 600 13px "Fredoka", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #7b3fe4; }
+  .what .cap { font-size: 16.5px; margin: 2px 0 10px; }
+  .what img { display: block; width: 100%; max-width: 520px; border-radius: 10px; box-shadow: 0 2px 10px rgba(42,24,56,.18); background: #fff; }
   button:disabled { background: #bbb; cursor: default; }
   .link { background: none; color: #7b3fe4; padding: 0; font: inherit; font-size: 15px; text-decoration: underline; margin-top: 8px; }
   .msg { margin-top: 10px; font-size: 15.5px; }
@@ -59,12 +62,10 @@
     <button id="go" class="go">Update my Alia</button>
     <p class="msg" id="msg"></p>
     <progress id="prog" max="1" value="0" hidden></progress>
-    <div class="what">
-      <b>Two little boxes will pop up:</b>
-      <ol>
-        <li>Choose your Alia and click <b>Connect</b>. It may be called <b>XIAO RP2040</b>, <b>QT Py RP2040</b>, <b>Pico</b> or <b>USB Serial Device (COM…)</b>.</li>
-        <li>Choose <b>RPI-RP2</b> and click <b>Select</b>. If Chrome asks to let the site edit files, click <b>Edit files</b>.</li>
-      </ol>
+    <div class="what" id="help">
+      <div class="step" id="helpStep">What you'll see: box 1 of 2</div>
+      <p class="cap" id="helpCap"></p>
+      <img id="helpImg" alt="">
     </div>
     <button class="link" id="skip">My Alia already shows up as an RPI-RP2 drive</button>
   </div>
@@ -101,6 +102,36 @@ const firmware = fetch(FIRMWARE_URL, { cache: 'no-store' }).then(r => {
 });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ----- Pictures of each pop-up box, for Mac or Windows -----
+const ua = navigator.userAgentData && navigator.userAgentData.platform || navigator.platform || navigator.userAgent;
+const osParam = new URLSearchParams(location.search).get('os');   // ?os=win / ?os=mac to preview
+const OS = ['win', 'mac', 'other'].includes(osParam) ? osParam : /win/i.test(ua) ? 'win' : /mac/i.test(ua) ? 'mac' : 'other';
+const HELP = {
+  win: {
+    1: ['Click your Alia <b>(1)</b>, then <b>Connect</b> <b>(2)</b>. It may be called XIAO RP2040, QT Py RP2040 or USB Serial Device (COM…).', 'help/win-1.png'],
+    2: ['Click <b>RPI-RP2</b> on the left <b>(1)</b>, then <b>Select Folder</b> <b>(2)</b>.', 'help/win-2.png'],
+  },
+  mac: {
+    1: ['Click your Alia <b>(1)</b>, then <b>Connect</b> <b>(2)</b>. It may be called XIAO RP2040 or QT Py RP2040.', 'help/mac-1.png'],
+    2: ['Click <b>RPI-RP2</b> under Locations on the left <b>(1)</b>, then <b>Select</b> <b>(2)</b>.', 'help/mac-2.png'],
+  },
+  other: {
+    1: ['Click your Alia (XIAO RP2040, QT Py RP2040 or Pico), then <b>Connect</b>.', ''],
+    2: ['Click the <b>RPI-RP2</b> drive, then <b>Select</b>.', ''],
+  },
+};
+function showHelp(n) {
+  if (!n) { $('help').hidden = true; return; }
+  const [cap, img] = HELP[OS][n];
+  $('help').hidden = false;
+  $('helpStep').textContent = "What you'll see: box " + n + ' of 2';
+  $('helpCap').innerHTML = cap;
+  $('helpImg').hidden = !img;
+  if (img) { $('helpImg').src = img; $('helpImg').alt = 'Picture of pop-up box ' + n; }
+}
+showHelp(1);
+new Image().src = HELP[OS][2][1];   // preload the second picture
 const btn = $('go');
 let stage = 'connect';   // connect -> drive -> done
 
@@ -177,6 +208,7 @@ async function pickDriveAndWrite() {
       say('msg', 'The copy stopped part way (' + e.message + '). Unplug the Alia, plug it back in, reload this page and try again.', 'err');
       setButton('Try again', false);
       stage = 'connect';
+      showHelp(1);
       return;
     }
   }
@@ -185,7 +217,7 @@ async function pickDriveAndWrite() {
   $('card').classList.add('done');
   btn.hidden = true;
   $('skip').hidden = true;
-  document.querySelector('.what').hidden = true;
+  showHelp(0);
   $('msg').className = 'msg';
   $('msg').innerHTML = '<span class="big">All done! 🎉</span><br>Your Alia restarts by itself in a few seconds with the new software. You can close this page.';
 }
@@ -196,6 +228,7 @@ btn.onclick = async () => {
     btn.disabled = true;
     if (!(await restartIntoUpdateMode())) { btn.disabled = false; return; }
     stage = 'drive';
+    showHelp(2);
     btn.textContent = 'Restarting your Alia...';
     say('msg', 'Your Alia is switching into update mode (a few seconds)...');
     await sleep(3000);
@@ -208,6 +241,7 @@ btn.onclick = async () => {
 
 $('skip').onclick = () => {
   stage = 'drive';
+  showHelp(2);
   say('msg', '');
   setButton('Click here and pick RPI-RP2', true);
 };
