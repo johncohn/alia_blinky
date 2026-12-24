@@ -62,7 +62,7 @@
     <div class="what">
       <b>Two little boxes will pop up:</b>
       <ol>
-        <li>Choose <b>XIAO RP2040</b> and click <b>Connect</b>.</li>
+        <li>Choose your Alia and click <b>Connect</b>. It's called <b>XIAO RP2040</b> on a Mac, or <b>USB Serial Device (COM…)</b> on Windows.</li>
         <li>Choose <b>RPI-RP2</b> and click <b>Select</b>. If Chrome asks to let the site edit files, click <b>Edit files</b>.</li>
       </ol>
     </div>
@@ -113,9 +113,16 @@ function setButton(text, next) {
 async function restartIntoUpdateMode() {
   let port;
   try {
-    port = await navigator.serial.requestPort({ filters: [{ usbVendorId: PI_VID }] });
+    // No filter: on Windows the USB vendor ID doesn't always reach the browser,
+    // and a filtered list then shows "No compatible devices found"
+    port = await navigator.serial.requestPort();
   } catch (e) {
     say('msg', "No Alia was chosen. Check that it's plugged in (some USB cables only charge and can't carry data), then click the button again.", 'err');
+    return false;
+  }
+  const info = port.getInfo();
+  if (info.usbVendorId !== undefined && info.usbVendorId !== PI_VID) {
+    say('msg', "That one doesn't look like an Alia. Click the button again and pick the other device.", 'err');
     return false;
   }
   try {
