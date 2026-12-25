@@ -70,6 +70,7 @@
     <div class="what" id="help">
       <p class="why" id="helpWhy"></p>
       <div class="step" id="helpStep">What you'll see: box 1 of 2</div>
+      <p class="cap" id="explorerNote" hidden style="margin:2px 0 8px">Windows may first pop up its own <b>RPI-RP2</b> folder window by itself. That isn't the box we need: close it with the <b>X</b> in its top right corner. Then look for this box:</p>
       <p class="cap" id="helpCap"></p>
       <img id="helpImg" alt="">
       <div id="allow" hidden>
@@ -142,6 +143,7 @@ function showHelp(n) {
   $('helpCap').innerHTML = cap;
   $('helpWhy').textContent = WHY[n];
   $('allow').hidden = n !== 2;
+  $('explorerNote').hidden = !(n === 2 && OS === 'win');
   $('helpImg').hidden = !img;
   if (img) { $('helpImg').src = img; $('helpImg').alt = 'Picture of pop-up box ' + n; }
 }
