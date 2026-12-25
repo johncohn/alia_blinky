@@ -67,7 +67,7 @@
       <p class="cap" id="helpCap"></p>
       <img id="helpImg" alt="">
     </div>
-    <button class="link" id="skip">My Alia already shows up as an RPI-RP2 drive</button>
+    <button class="link" id="skip" hidden>Is your Alia missing from the list and its lights are off? It may already be in update mode: click here to skip to the last step</button>
   </div>
 
   <p class="small" style="margin-top:18px">
@@ -149,11 +149,13 @@ async function restartIntoUpdateMode() {
     port = await navigator.serial.requestPort({ filters: RP2040_VIDS.map(v => ({ usbVendorId: v })) });
   } catch (e) {
     say('msg', "No Alia was chosen. Check that it's plugged in (some USB cables only charge and can't carry data), then click the button again.", 'err');
+    $('skip').hidden = false;
     return false;
   }
   const info = port.getInfo();
   if (info.usbVendorId !== undefined && !RP2040_VIDS.includes(info.usbVendorId)) {
     say('msg', "That one doesn't look like an Alia. Click the button again and pick the other device.", 'err');
+    $('skip').hidden = false;
     return false;
   }
   try {
@@ -207,6 +209,7 @@ async function pickDriveAndWrite() {
     if (written < data.byteLength) {
       say('msg', 'The copy stopped part way (' + e.message + '). Unplug the Alia, plug it back in, reload this page and try again.', 'err');
       setButton('Try again', false);
+      $('skip').hidden = false;
       stage = 'connect';
       showHelp(1);
       $('intro').textContent = 'Plug your Alia into this computer with its USB cable, then click:';
@@ -230,6 +233,7 @@ btn.onclick = async () => {
     btn.disabled = true;
     if (!(await restartIntoUpdateMode())) { btn.disabled = false; return; }
     stage = 'drive';
+    $('skip').hidden = true;
     showHelp(2);
     $('intro').textContent = 'Keep your Alia plugged in. One more box to go:';
     btn.textContent = 'Restarting your Alia...';
@@ -243,6 +247,7 @@ btn.onclick = async () => {
 };
 
 $('skip').onclick = () => {
+  $('skip').hidden = true;
   stage = 'drive';
   showHelp(2);
   $('intro').textContent = 'Keep your Alia plugged in. One more box to go:';
