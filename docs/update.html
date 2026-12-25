@@ -43,6 +43,8 @@
   .big { font: 600 24px "Fredoka", sans-serif; color: #2e7d32; }
   .warn { background: #fff4d6; border: 1px solid #f0c040; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
   .small { font-size: 14px; color: #6b5a7a; }
+  .heads { background: #fff6d6; border: 1.5px solid #f0c64a; border-radius: 12px; padding: 10px 14px; margin: 12px 0 4px; font-size: 15.5px; }
+  .heads img { display: block; width: 100%; max-width: 520px; margin-top: 8px; border-radius: 6px; }
   button.restart { font: 600 14px "Fredoka", sans-serif; color: #7b3fe4; background: #fff; border: 1.5px solid #7b3fe4; border-radius: 999px; padding: 3px 12px; margin: 0 2px; cursor: pointer; }
   button.restart:hover { background: #f1e9ff; }
   .small a { color: #7b3fe4; }
@@ -63,6 +65,11 @@
   <div class="card" id="card">
     <p id="intro">Plug your Alia into this computer with its USB cable, then click:</p>
     <button id="go" class="go">Update my Alia</button>
+    <div class="heads" id="heads" hidden>
+      <b>Heads up:</b> after box 1, Windows will open a folder window called <b>RPI-RP2</b> on top of this page.
+      Just <b>close it</b> with the <b>X</b> in its top right corner to come back here.
+      <img src="help/win-explorer.png" alt="Top of the RPI-RP2 folder window with its close X circled">
+    </div>
     <p class="msg" id="msg"></p>
     <progress id="prog" max="1" value="0" hidden></progress>
     <p class="small" id="retry" style="margin:10px 0 14px"><b>Stuck?</b> Unplug your Alia, click <button class="restart" onclick="location.reload()">Start over</button>, then plug the Alia back in and try again.</p>
@@ -70,7 +77,6 @@
     <div class="what" id="help">
       <p class="why" id="helpWhy"></p>
       <div class="step" id="helpStep">What you'll see: box 1 of 2</div>
-      <p class="cap" id="explorerNote" hidden style="margin:2px 0 8px">Windows may first pop up its own <b>RPI-RP2</b> folder window by itself. That isn't the box we need: close it with the <b>X</b> in its top right corner. Then look for this box:</p>
       <p class="cap" id="helpCap"></p>
       <img id="helpImg" alt="">
       <div id="allow" hidden>
@@ -143,11 +149,11 @@ function showHelp(n) {
   $('helpCap').innerHTML = cap;
   $('helpWhy').textContent = WHY[n];
   $('allow').hidden = n !== 2;
-  $('explorerNote').hidden = !(n === 2 && OS === 'win');
   $('helpImg').hidden = !img;
   if (img) { $('helpImg').src = img; $('helpImg').alt = 'Picture of pop-up box ' + n; }
 }
 showHelp(1);
+if (OS === 'win') $('heads').hidden = false;
 new Image().src = HELP[OS][2][1];   // preload the second picture
 const btn = $('go');
 let stage = 'connect';   // connect -> drive -> done
@@ -241,6 +247,7 @@ async function pickDriveAndWrite() {
   showHelp(0);
   $('intro').hidden = true;
   $('retry').hidden = true;
+  $('heads').hidden = true;
   $('msg').className = 'msg';
   $('msg').innerHTML = '<span class="big">All done! 🎉</span><br>Your Alia restarts by itself in a few seconds with the new software. You can close this page.';
 }
