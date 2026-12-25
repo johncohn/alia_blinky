@@ -58,7 +58,7 @@
   </div>
 
   <div class="card" id="card">
-    <p>Plug your Alia into this computer with its USB cable, then click:</p>
+    <p id="intro">Plug your Alia into this computer with its USB cable, then click:</p>
     <button id="go" class="go">Update my Alia</button>
     <p class="msg" id="msg"></p>
     <progress id="prog" max="1" value="0" hidden></progress>
@@ -209,6 +209,7 @@ async function pickDriveAndWrite() {
       setButton('Try again', false);
       stage = 'connect';
       showHelp(1);
+      $('intro').textContent = 'Plug your Alia into this computer with its USB cable, then click:';
       return;
     }
   }
@@ -218,6 +219,7 @@ async function pickDriveAndWrite() {
   btn.hidden = true;
   $('skip').hidden = true;
   showHelp(0);
+  $('intro').hidden = true;
   $('msg').className = 'msg';
   $('msg').innerHTML = '<span class="big">All done! 🎉</span><br>Your Alia restarts by itself in a few seconds with the new software. You can close this page.';
 }
@@ -229,6 +231,7 @@ btn.onclick = async () => {
     if (!(await restartIntoUpdateMode())) { btn.disabled = false; return; }
     stage = 'drive';
     showHelp(2);
+    $('intro').textContent = 'Keep your Alia plugged in. One more box to go:';
     btn.textContent = 'Restarting your Alia...';
     say('msg', 'Your Alia is switching into update mode (a few seconds)...');
     await sleep(3000);
@@ -242,6 +245,7 @@ btn.onclick = async () => {
 $('skip').onclick = () => {
   stage = 'drive';
   showHelp(2);
+  $('intro').textContent = 'Keep your Alia plugged in. One more box to go:';
   say('msg', '');
   setButton('Click here and pick RPI-RP2', true);
 };
