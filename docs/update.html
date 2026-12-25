@@ -65,6 +65,8 @@
     <button id="go" class="go">Update my Alia</button>
     <p class="msg" id="msg"></p>
     <progress id="prog" max="1" value="0" hidden></progress>
+    <p class="small" id="retry" style="margin:10px 0 14px"><b>Stuck?</b> Unplug your Alia, click <button class="restart" onclick="location.reload()">Start over</button>, then plug the Alia back in and try again.</p>
+    <button class="link" id="skip" style="margin:0 0 14px;text-align:left" hidden>Alia not in the list? If you've already tried once, it may be waiting in update mode: click here to skip to the last step</button>
     <div class="what" id="help">
       <p class="why" id="helpWhy"></p>
       <div class="step" id="helpStep">What you'll see: box 1 of 2</div>
@@ -75,8 +77,6 @@
         <img src="help/allow.png" alt="Picture of the Allow this site to edit files box">
       </div>
     </div>
-    <p class="small" id="retry" style="margin-top:14px"><b>Stuck?</b> Unplug your Alia, click <button class="restart" onclick="location.reload()">Start over</button>, then plug the Alia back in and try again.</p>
-    <button class="link" id="skip" hidden>Alia not in the list? If you've already tried once, it may be waiting in update mode: click here to skip to the last step</button>
   </div>
 
   <p class="small" style="margin-top:18px">
