@@ -32,6 +32,7 @@
   @keyframes pulse { 50% { transform: scale(1.03); } }
   .what { margin-top: 16px; background: #f5effc; border-radius: 12px; padding: 12px 14px 14px; }
   .what .step { font: 600 13px "Fredoka", sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #7b3fe4; }
+  .what .why { font-size: 14.5px; color: #6b5a7a; margin: 2px 0 6px; font-style: italic; }
   .what .cap { font-size: 16.5px; margin: 2px 0 10px; }
   .what img { display: block; width: 100%; max-width: 520px; border-radius: 10px; box-shadow: 0 2px 10px rgba(42,24,56,.18); background: #fff; }
   button:disabled { background: #bbb; cursor: default; }
@@ -64,9 +65,15 @@
     <progress id="prog" max="1" value="0" hidden></progress>
     <div class="what" id="help">
       <div class="step" id="helpStep">What you'll see: box 1 of 2</div>
+      <p class="why" id="helpWhy"></p>
       <p class="cap" id="helpCap"></p>
       <img id="helpImg" alt="">
+      <div id="allow" hidden>
+        <p class="cap" style="margin-top:16px">Then, if a box asks <b>"Allow this site to edit files?"</b>, click <b>Allow</b>.</p>
+        <img src="help/allow.png" alt="Picture of the Allow this site to edit files box">
+      </div>
     </div>
+    <p class="small" id="retry" style="margin-top:14px"><b>Stuck?</b> Unplug your Alia, reload this page, plug the Alia back in and try again.</p>
     <button class="link" id="skip" hidden>Alia not in the list? If you've already tried once, it may be waiting in update mode: click here to skip to the last step</button>
   </div>
 
@@ -110,16 +117,20 @@ const OS = ['win', 'mac', 'other'].includes(osParam) ? osParam : /win/i.test(ua)
 const HELP = {
   win: {
     1: ['Click your Alia <b>(1)</b>, then <b>Connect</b> <b>(2)</b>. It may be called XIAO RP2040, QT Py RP2040 or USB Serial Device (COM…).', 'help/win-1.png'],
-    2: ['Click <b>RPI-RP2</b> on the left <b>(1)</b>, then <b>Select Folder</b> <b>(2)</b>.', 'help/win-2.png'],
+    2: ['Click <b>RPI-RP2</b> on the left <b>(1)</b>, then <b>Select Folder</b> <b>(2)</b>. You may need to <b>scroll down</b> the list on the left to find RPI-RP2.', 'help/win-2.png'],
   },
   mac: {
     1: ['Click your Alia <b>(1)</b>, then <b>Connect</b> <b>(2)</b>. It may be called XIAO RP2040 or QT Py RP2040.', 'help/mac-1.png'],
-    2: ['Click <b>RPI-RP2</b> under Locations on the left <b>(1)</b>, then <b>Select</b> <b>(2)</b>.', 'help/mac-2.png'],
+    2: ['Click <b>RPI-RP2</b> under Locations on the left <b>(1)</b>, then <b>Select</b> <b>(2)</b>. You may need to <b>scroll down</b> the list on the left to find RPI-RP2.', 'help/mac-2.png'],
   },
   other: {
     1: ['Click your Alia (XIAO RP2040, QT Py RP2040 or Pico), then <b>Connect</b>.', ''],
-    2: ['Click the <b>RPI-RP2</b> drive, then <b>Select</b>.', ''],
+    2: ['Click the <b>RPI-RP2</b> drive, then <b>Select</b>. You may need to scroll down to find it.', ''],
   },
+};
+const WHY = {
+  1: 'Why: this lets the page tell your Alia to restart into update mode.',
+  2: 'Why: in update mode your Alia shows up like a USB stick called RPI-RP2. Picking it lets the page copy the new software onto it.',
 };
 function showHelp(n) {
   if (!n) { $('help').hidden = true; return; }
@@ -127,6 +138,8 @@ function showHelp(n) {
   $('help').hidden = false;
   $('helpStep').textContent = "What you'll see: box " + n + ' of 2';
   $('helpCap').innerHTML = cap;
+  $('helpWhy').textContent = WHY[n];
+  $('allow').hidden = n !== 2;
   $('helpImg').hidden = !img;
   if (img) { $('helpImg').src = img; $('helpImg').alt = 'Picture of pop-up box ' + n; }
 }
@@ -223,6 +236,7 @@ async function pickDriveAndWrite() {
   $('skip').hidden = true;
   showHelp(0);
   $('intro').hidden = true;
+  $('retry').hidden = true;
   $('msg').className = 'msg';
   $('msg').innerHTML = '<span class="big">All done! 🎉</span><br>Your Alia restarts by itself in a few seconds with the new software. You can close this page.';
 }
