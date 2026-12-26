@@ -157,6 +157,13 @@ Turning up the gain in software won't make it trigger more easily, because the n
 
 [`alia_clapper/alia_clapper.ino`](alia_clapper/alia_clapper.ino) is a separate firmware for the sound PCB. It has its own light patterns plus sound-reactive ones, and you control it with the BOOT button and claps. Upload it like `alia_blinky.ino` (same board and library setup). The sparkly Alia ornaments ship with this firmware. [TUTORIAL.md](TUTORIAL.md) covers both sketches, including how to add your own patterns to this one.
 
+**Updating an ornament without Arduino:** open [johncohn.github.io/alia_blinky/update.html](https://johncohn.github.io/alia_blinky/update.html) in Chrome or Edge, plug the Alia in, and click **Update my Alia**. The page restarts the board into its RPI-RP2 bootloader (Web Serial, 1200-baud touch), then copies [`docs/alia_clapper.uf2`](docs/alia_clapper.uf2) onto it (File System Access API). Nothing gets installed. After changing the clapper firmware, rebuild that UF2 and update `FIRMWARE_VERSION` in `docs/update.html`:
+
+```bash
+arduino-cli compile --fqbn rp2040:rp2040:seeed_xiao_rp2040 --output-dir build alia_clapper
+cp build/alia_clapper.ino.uf2 docs/alia_clapper.uf2   # *.uf2 is gitignored: git add -f
+```
+
 **Controls:**
 
 | Control | Action |
